@@ -1,6 +1,6 @@
 // Explicit bootstrap only. No credentials are committed or changed on startup.
 const { randomUUID } = require('node:crypto');
-const email = 'decode.instructor@gmail.com';
+const email = (process.env.INSTRUCTOR_EMAIL || 'decode.instructor@gmail.com').trim().toLowerCase();
 
 class ProvisioningError extends Error {}
 

@@ -181,15 +181,20 @@ export class LearningService {
     });
   }
   async publications() {
-    const instructor = await this.db.user.findUnique({
-      where: { email: 'decode.instructor@gmail.com' },
-    });
-    if (instructor?.role === 'INSTRUCTOR') await this.initialize(instructor.id);
-    return this.db.learningCourse.findMany({
-      where: { archived: false, liveVersionId: { not: null } },
-      include: { liveVersion: true },
-    });
+  const instructors = await this.db.user.findMany({
+    where: { role: 'INSTRUCTOR' },
+    select: { id: true },
+  });
+
+  for (const instructor of instructors) {
+    await this.initialize(instructor.id);
   }
+
+  return this.db.learningCourse.findMany({
+    where: { archived: false, liveVersionId: { not: null } },
+    include: { liveVersion: true },
+  });
+}
   async curriculum() {
     return {
       courses: (await this.publications()).map((c) => ({

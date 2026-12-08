@@ -195,8 +195,7 @@ test("main's login and registration requests, pending guard and Remember me surv
   }
 });
 
-test("real auth errors do not navigate and only the designated instructor opens the instructor dashboard", async () => {
-  const app = application(), { AuthForm } = app.load("app/components/auth/auth-form.tsx");
+test("real auth errors do not navigate and verified instructors open the instructor dashboard", async () => {  const app = application(), { AuthForm } = app.load("app/components/auth/auth-form.tsx");
   const target = await mount(() => React.createElement(AuthForm, { mode: "login" }));
   try {
     await submit(target); assert.equal(app.calls.length, 0); assert.match(target.container.textContent, /highlighted fields/);
@@ -204,7 +203,7 @@ test("real auth errors do not navigate and only the designated instructor opens 
     await submit(target); assert.match(target.container.textContent, /Invalid email or password/); assert.deepEqual(app.redirects, []);
     assert.equal(target.container.querySelector("fieldset").disabled, false);
     app.setTransport(async () => Response.json({ user: { ...alice, role: "INSTRUCTOR" } }));
-    await submit(target); assert.deepEqual(app.redirects, ["/dashboard"]);
+await submit(target); assert.deepEqual(app.redirects, ["/instructor"]);
     assert.equal(target.errors.length, 0);
   } finally { await target.dispose(); }
   const instructorApp = application(), InstructorForm = instructorApp.load("app/components/auth/auth-form.tsx").AuthForm;
@@ -226,10 +225,15 @@ test("instructor server guard allows only a verified designated account, in prod
   assert.deepEqual(plain(await verifyInstructorSession()), { status: "authenticated", user: instructor });
   assert.equal(app.calls[0].options.cache, "no-store");
   assert.deepEqual(plain(app.calls[0].options.headers), { Cookie: "decode_session=" + "a".repeat(64) });
-  for (const user of [alice, { ...instructor, role: "STUDENT" }, { ...instructor, email: "someone-else@example.test" }, { ...instructor, role: "ADMIN" }]) {
-    app.setTransport(async () => Response.json({ user }));
-    assert.equal((await verifyInstructorSession()).status, "forbidden");
-  }
+  for (const user of [alice, { ...instructor, role: "STUDENT" }, { ...instructor, role: "ADMIN" }]) {
+  app.setTransport(async () => Response.json({ user }));
+  assert.equal((await verifyInstructorSession()).status, "forbidden");
+}
+
+app.setTransport(async () =>
+  Response.json({ user: { ...instructor, email: "someone-else@example.test" } })
+);
+assert.equal((await verifyInstructorSession()).status, "authenticated");
   app.setTransport(async () => Response.json({ message: "expired" }, { status: 401 }));
   assert.equal((await verifyInstructorSession()).status, "anonymous");
   app.setTransport(async () => Response.json({ user: { ...instructor, id: null } }));

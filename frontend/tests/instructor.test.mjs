@@ -146,19 +146,28 @@ test("blocked/quota-limited storage and stale tabs never falsely save or overwri
   assert.throws(() => full.execute({ type:"course.create",id:"unsaved",fields:data }),/not saved/); assert.equal(full.getSnapshot().state.courses.length,3);
 });
 
-test("instructor access requires the designated authenticated identity in every environment", () => {
-  for (const environment of ["development","production","test"]) {
+test("instructor access requires an authenticated instructor role in every environment", () => {
+  for (const environment of ["development", "production", "test"]) {
     const { instructorAccessAllowed, accountHome } = loader(environment).load("app/lib/instructor/access.ts");
-    const instructor = { email:"decode.instructor@gmail.com",role:"INSTRUCTOR" };
-    assert.equal(instructorAccessAllowed(instructor),true);
-    assert.equal(accountHome(instructor),"/instructor");
-    for (const account of [null, { ...instructor,role:"STUDENT" }, { ...instructor,email:"other@example.test" }, { ...instructor,role:"ADMIN" }]) {
-      assert.equal(instructorAccessAllowed(account),false);
-      if (account) assert.equal(accountHome(account),"/dashboard");
+    const instructor = { email: "decode.instructor@gmail.com", role: "INSTRUCTOR" };
+
+    assert.equal(instructorAccessAllowed(instructor), true);
+    assert.equal(accountHome(instructor), "/instructor");
+
+    const otherInstructor = { email: "other@example.test", role: "INSTRUCTOR" };
+    assert.equal(instructorAccessAllowed(otherInstructor), true);
+    assert.equal(accountHome(otherInstructor), "/instructor");
+
+    for (const account of [
+      null,
+      { ...instructor, role: "STUDENT" },
+      { ...instructor, role: "ADMIN" },
+    ]) {
+      assert.equal(instructorAccessAllowed(account), false);
+      if (account) assert.equal(accountHome(account), "/dashboard");
     }
   }
 });
-
 test("student routes and content stay independent of instructor commands", () => {
   const context = loader(), student = context.load("app/lib/student/curriculum-repository.ts"), before = JSON.stringify(student.curriculumRepository.getPath()), repo = context.repository();
   repo.applyInstructorCommand(repo.seedInstructorState(), { type:"module.archive",courseId:"html",moduleId:"html-first-page",archived:true });

@@ -1,14 +1,16 @@
+
 const instructorEmail = 'decode.instructor@gmail.com';
 
 export function isInstructorEmail(email: string) {
   return email.trim().toLowerCase() === instructorEmail;
 }
 
-// This deployment has one instructor. Other stored roles do not grant access.
+// The database role determines instructor access.
+// Only accounts explicitly assigned INSTRUCTOR are returned as instructors.
 export function publicAccount<T extends { email: string; role: string }>(user: T) {
   return {
     ...user,
-    role: isInstructorEmail(user.email) && user.role === 'INSTRUCTOR'
+    role: user.role === 'INSTRUCTOR'
       ? 'INSTRUCTOR' as const
       : 'STUDENT' as const,
   };

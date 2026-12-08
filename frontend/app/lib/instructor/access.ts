@@ -1,8 +1,11 @@
+
 import type { AuthUser } from "../../components/auth/auth-client";
 
-// UI navigation is only a convenience; server layouts verify the real session.
-export function instructorAccessAllowed(user: Pick<AuthUser, "email" | "role"> | null | undefined) {
-  return user?.role === "INSTRUCTOR" && user.email.trim().toLowerCase() === "decode.instructor@gmail.com";
+// The authenticated database role determines the destination.
+export function instructorAccessAllowed(
+  user: Pick<AuthUser, "email" | "role"> | null | undefined
+) {
+  return user?.role === "INSTRUCTOR";
 }
 
 export function accountHome(user: Pick<AuthUser, "email" | "role">) {
