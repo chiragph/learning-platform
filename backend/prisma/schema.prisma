@@ -1,35 +1,29 @@
 generator client {
   provider               = "prisma-client"
   output                 = "../src/generated/prisma"
-  moduleFormat           = "cjs"
   generatedFileExtension = "ts"
   importFileExtension    = "js"
+  moduleFormat           = "cjs"
 }
 
 datasource db {
   provider = "postgresql"
 }
 
-enum UserRole {
-  ADMIN
-  INSTRUCTOR
-  STUDENT
-}
-
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  name         String
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  role         UserRole @default(STUDENT)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  sessions     Session[]
-  learningWorkspace InstructorWorkspace?
-  learningProgress LearningProgress?
-  ownedCourses LearningCourse[]
-  quizAttempts LearningQuizAttempt[]
+  id                 String                @id @default(uuid()) @db.Uuid
+  name               String
+  email              String                @unique
+  passwordHash       String                @map("password_hash")
+  role               UserRole              @default(STUDENT)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  learningWorkspace  InstructorWorkspace?
+  ownedCourses       LearningCourse[]
+  learningProgress   LearningProgress?
+  quizAttempts       LearningQuizAttempt[]
   projectSubmissions LearningSubmission[]
+  sessions           Session[]
 
   @@map("users")
 }
@@ -47,83 +41,101 @@ model Session {
   @@map("sessions")
 }
 
-// Editor documents and immutable publication snapshots retain the existing typed
-// content contract; identities, ownership, versions and student records are relational.
 model InstructorWorkspace {
-  ownerId String @id @db.Uuid
-  revision Int @default(0)
-  document Json
+  ownerId   String   @id @db.Uuid
+  revision  Int      @default(0)
+  document  Json
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  owner     User     @relation(fields: [ownerId], references: [id])
+
   @@map("instructor_workspaces")
 }
+
 model LearningCourse {
-  id String @id
-  ownerId String @db.Uuid
-  liveVersionId String? @unique @db.Uuid
-  archived Boolean @default(false)
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  versions LearningPublication[] @relation("CourseVersions")
-  liveVersion LearningPublication? @relation("LiveVersion", fields: [liveVersionId], references: [id], onDelete: Restrict)
+  id                                                                             String                @id
+  ownerId                                                                        String                @db.Uuid
+  liveVersionId                                                                  String?               @unique @db.Uuid
+  archived                                                                       Boolean               @default(false)
+  liveVersion                                                                    LearningPublication?  @relation("LiveVersion", fields: [liveVersionId], references: [id], onDelete: Restrict)
+  owner                                                                          User                  @relation(fields: [ownerId], references: [id])
+  learning_publications_learning_courses_liveVersionId_idTolearning_publications LearningPublication?  @relation("learning_courses_liveVersionId_idTolearning_publications", fields: [liveVersionId, id], references: [id, courseId], onDelete: NoAction, onUpdate: NoAction, map: "live_publication_course_scope")
+  versions                                                                       LearningPublication[] @relation("CourseVersions")
+
+  @@unique([liveVersionId, id])
   @@index([ownerId])
   @@map("learning_courses")
 }
+
 model LearningPublication {
-  id String @id @default(uuid()) @db.Uuid
-  courseId String
-  document Json
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  course LearningCourse @relation("CourseVersions", fields: [courseId], references: [id], onDelete: Restrict)
-  liveFor LearningCourse? @relation("LiveVersion")
-  attempts LearningQuizAttempt[]
-  submissions LearningSubmission[]
+  id                                                                        String                @id @default(uuid()) @db.Uuid
+  courseId                                                                  String
+  document                                                                  Json
+  createdAt                                                                 DateTime              @default(now()) @db.Timestamptz(3)
+  liveFor                                                                   LearningCourse?       @relation("LiveVersion")
+  learning_courses_learning_courses_liveVersionId_idTolearning_publications LearningCourse?       @relation("learning_courses_liveVersionId_idTolearning_publications")
+  course                                                                    LearningCourse        @relation("CourseVersions", fields: [courseId], references: [id])
+  attempts                                                                  LearningQuizAttempt[]
+  submissions                                                               LearningSubmission[]
+
+  @@unique([id, courseId], map: "publication_course_identity")
   @@index([courseId])
   @@map("learning_publications")
 }
+
 model LearningProgress {
-  studentId String @id @db.Uuid
-  revision Int @default(0)
-  document Json
+  studentId String   @id @db.Uuid
+  revision  Int      @default(0)
+  document  Json
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  student User @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  student   User     @relation(fields: [studentId], references: [id])
+
   @@map("learning_progress")
 }
+
 model LearningQuizAttempt {
-  id String @id @default(uuid()) @db.Uuid
-  studentId String @db.Uuid
-  publicationId String @db.Uuid
-  activityId String
-  requestKey String
-  payloadHash String
-  result Json
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  student User @relation(fields: [studentId], references: [id], onDelete: Restrict)
-  publication LearningPublication @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+  id            String              @id @default(uuid()) @db.Uuid
+  studentId     String              @db.Uuid
+  publicationId String              @db.Uuid
+  activityId    String
+  requestKey    String
+  payloadHash   String
+  result        Json
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  publication   LearningPublication @relation(fields: [publicationId], references: [id])
+  student       User                @relation(fields: [studentId], references: [id])
+
   @@unique([studentId, requestKey])
   @@index([studentId, activityId])
   @@map("learning_quiz_attempts")
 }
 
 model LearningSubmission {
-  id String @id @default(uuid()) @db.Uuid
-  studentId String @db.Uuid
-  publicationId String @db.Uuid
-  activityId String
-  referenceId String
-  courseId String
-  courseTitle String
-  workshopTitle String
-  code Json
-  status String @default("pending")
-  feedback String @default("")
-  publishedFeedback String @default("")
-  revision Int @default(1)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  reviewedAt DateTime? @db.Timestamptz(3)
-  student User @relation(fields: [studentId], references: [id], onDelete: Restrict)
-  publication LearningPublication @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+  id                String              @id @default(uuid()) @db.Uuid
+  studentId         String              @db.Uuid
+  publicationId     String              @db.Uuid
+  activityId        String
+  referenceId       String
+  courseId          String
+  courseTitle       String
+  workshopTitle     String
+  code              Json
+  status            String              @default("pending")
+  feedback          String              @default("")
+  publishedFeedback String              @default("")
+  revision          Int                 @default(1)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
+  reviewedAt        DateTime?           @db.Timestamptz(3)
+  publication       LearningPublication @relation(fields: [publicationId], references: [id])
+  student           User                @relation(fields: [studentId], references: [id])
+
   @@index([studentId, referenceId])
   @@index([courseId, status])
   @@map("learning_submissions")
+}
+
+enum UserRole {
+  ADMIN
+  INSTRUCTOR
+  STUDENT
 }
