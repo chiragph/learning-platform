@@ -14,7 +14,6 @@ export class RemoteInstructorRepository {
     warning: "",
   };
   private snapshot = this.server;
-  private revision = 0;
   private busy = false;
   private generation = 0;
   getSnapshot = () => this.snapshot;
@@ -55,14 +54,15 @@ export class RemoteInstructorRepository {
             : "Browser drafts could not be imported; the original backup is preserved.";
       }
       if (generation !== this.generation) return;
-      this.revision = data.revision;
       this.snapshot = {
+        revision: data.revision,
         state: data.state,
         ready: true,
         writable: true,
         warning,
       };
     } catch (e) {
+      if (generation !== this.generation) return;
       this.snapshot = {
         ...this.snapshot,
         writable: false,
@@ -83,9 +83,8 @@ export class RemoteInstructorRepository {
         state: InstructorState;
         revision: number;
         id: string;
-      }>("instructor/commands", { command, expectedRevision: this.revision });
-      this.revision = data.revision;
-      this.snapshot = { ...this.snapshot, state: data.state };
+      }>("instructor/commands", { command, expectedRevision: this.snapshot.revision });
+      this.snapshot = { ...this.snapshot, revision: data.revision, state: data.state };
       return data.id;
     } catch (e) {
       if (e instanceof LearningError && e.status === 409) {
@@ -94,9 +93,11 @@ export class RemoteInstructorRepository {
       }
       throw e;
     } finally {
-      this.busy = false;
-      this.snapshot = { ...this.snapshot, writable: true };
-      this.notify();
+      if (this.busy) {
+        this.busy = false;
+        this.snapshot = { ...this.snapshot, writable: true };
+        this.notify();
+      }
     }
   };
 }

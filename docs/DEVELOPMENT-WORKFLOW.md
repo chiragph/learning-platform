@@ -71,7 +71,7 @@ All commands below are verified package scripts except the explicitly labeled di
 | `backend/` | `npm run prisma:studio` | Database browser/editor; edits can change real data |
 | `backend/` | `npm run instructor:provision` | Prebuild, then explicit account provisioning; requires local bootstrap secret; not routine server startup |
 | `backend/` | `npm run test:auth:live` | Running frontend/API/database required; creates/removes uniquely named temporary account; optional real instructor login check |
-| `backend/` | `npm run test:learning:integration` | Builds, creates/migrates/tests/drops a disposable schema in configured PostgreSQL; requires approved test DB/privileges |
+| `backend/` | `npm run test:learning:integration` | Builds, creates/migrates/tests/drops a disposable schema in a local PostgreSQL database selected by `TEST_DATABASE_URL` (no query parameters). Requires schema privileges |
 | Repository root | `git diff --check` | Direct read-only whitespace check; not a package script |
 
 `backend` also contains `npm run deploy` (`nest deploy`), but no project-specific deployment configuration/process was verified. Do not treat the starter command as an approved production-release workflow. There is no frontend `typecheck` script; production build performs Next's type validation. Do not invent root `npm run dev`, Jest commands, seed commands, or a monorepo task runner.

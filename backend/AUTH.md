@@ -3,8 +3,7 @@
 Authentication and connected learning are present in the reviewed main source.
 See the [current backend guide](../docs/BACKEND-GUIDE.md) and [project status](../docs/PROJECT-STATUS.md) (reviewed 2026-10-27). The existing login
 and registration layouts, styles, and owl animation are preserved. Successful
-registration or login opens `/dashboard` for students. The single provisioned
-instructor (the reserved identity in `src/auth/account-access.ts`) opens
+registration or login opens `/dashboard` for students. Each provisioned instructor opens
 `/instructor`. The legacy
 `/login/success` URL forwards to the appropriate dashboard after verifying the
 session. An unauthenticated visitor is redirected to `/login`.
@@ -33,19 +32,20 @@ student demo account or password is created.
 
 ## Provision the instructor
 
-The instructor address is reserved and cannot be claimed through registration.
-Use the existing PostgreSQL database and migrations; no additional schema
-migration is required for this login workflow. From `backend/`, supply the
-project owner's instructor password in the local `INSTRUCTOR_BOOTSTRAP_PASSWORD`
-environment variable (or ignored `.env`), then run:
+Only an authorized operator should provision accounts. Set `INSTRUCTOR_EMAIL`
+and a distinct `INSTRUCTOR_BOOTSTRAP_PASSWORD` for each run in the local
+environment or ignored backend `.env`. Omitting the email selects the original
+reserved address for compatibility. Public registration always creates students
+and rejects that reserved address. From `backend/`, check the selected account
+with `npm.cmd run instructor:provision -- --check` before creating it. Run the following command to provision the account.
 
 ```powershell
 npm.cmd run instructor:provision
 ```
 
-This builds the backend and explicitly creates the designated account with the
+This builds the backend and explicitly creates the selected account with the
 existing salted-scrypt password helper. It never prints the password. Reruns
-verify the existing password and preserve its UUID/hash. An existing reserved
+verify the existing password and preserve its UUID/hash. An existing matching
 student account is promoted only if that password already matches, revoking its
 old sessions. A conflicting password or duplicate normalized email stops the
 command without overwriting credentials. Provisioning does not run automatically
@@ -53,8 +53,8 @@ on application startup. Remove the bootstrap secret after use; normal login
 only needs the stored password hash.
 
 Server and browser session guards protect instructor routes, including production
-and cached navigation. Only the designated email with stored `INSTRUCTOR` role
-is exposed as an instructor by login and `/auth/me`; other existing role values
+and cached navigation. All accounts with stored `INSTRUCTOR` role
+share equal course, submission and insight access. Other existing role values
 are treated as `STUDENT` for this product's dashboard access. An email match alone
 never bypasses password/session verification. Instructor layouts, CSS and editor
 UI remain intact. Drafts, course publications,
@@ -132,7 +132,7 @@ uniquely named temporary account and removes only that account and its sessions
 in a `finally` block. It does not reset the database.
 
 When `INSTRUCTOR_BOOTSTRAP_PASSWORD` is supplied to the live check, it also
-verifies the real instructor password/session, `/instructor` access, reserved
+verifies the selected instructor password/session, `/instructor` access, duplicate
 registration rejection, and student/anonymous exclusion. The existing instructor
 account is retained; only the test's login session is revoked. Use an app origin
 matching `FRONTEND_URL` so the check also exercises browser-origin validation.

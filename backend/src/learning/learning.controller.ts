@@ -46,22 +46,27 @@ export class LearningController {
   @Header('Cache-Control', 'no-store')
   @Get('instructor/submissions')
   async submissions(@Req() req: Request) {
-    return this.learning.submissions(await this.user(req, 'INSTRUCTOR'), true);
+    await this.user(req, 'INSTRUCTOR');
+    return this.learning.submissions('instructor');
   }
   @Header('Cache-Control', 'no-store')
   @Post('instructor/reviews')
   async review(@Req() req: Request, @Body() body: unknown) {
-    return this.learning.review(await this.user(req, 'INSTRUCTOR', true), body);
+    await this.user(req, 'INSTRUCTOR', true);
+    return this.learning.review(body);
   }
   @Header('Cache-Control', 'no-store')
   @Get('instructor/submissions/:id/code')
   async code(@Req() req: Request, @Param('id') id: string) {
-    return this.learning.submissionCode(await this.user(req, 'INSTRUCTOR'), id);
+    await this.user(req, 'INSTRUCTOR');
+    return this.learning.submissionCode(id);
   }
   @Header('Cache-Control', 'no-store')
   @Get('submissions')
   async own(@Req() req: Request) {
-    return this.learning.submissions(await this.user(req, 'STUDENT'));
+    return this.learning.submissions({
+      studentId: await this.user(req, 'STUDENT'),
+    });
   }
   @Header('Cache-Control', 'no-store')
   @Post('submissions/resubmit')
@@ -92,7 +97,8 @@ export class LearningController {
   @Header('Cache-Control', 'no-store')
   @Get('instructor/insights')
   async insights(@Req() req: Request) {
-    return this.learning.insights(await this.user(req, 'INSTRUCTOR'));
+    await this.user(req, 'INSTRUCTOR');
+    return this.learning.insights();
   }
   @Header('Cache-Control', 'no-store')
   @Get('curriculum')

@@ -93,7 +93,7 @@ RootLayout
 - Student sidebar groups Learn and Account. Visible top-level entries are Dashboard, My Learning, Code Playground, My Progress, Profile. Lessons/quizzes/labs/workshops belong under My Learning for active-link purposes, even when visited directly.
 - `student-shell.tsx` persists collapse as `decode-sidebar-collapsed`, provides hover/focus tooltips when collapsed, a profile disclosure and logout, mobile focus containment, Escape handling, backdrop, skip link, and inert background.
 - Instructor sidebar groups Workspace, Content and Management with the routes listed above. `instructor-shell.tsx` uses Suspense around pathname-dependent navigation/breadcrumbs while keeping editors/providers mounted. Collapse is in component state; its mobile drawer reuses `Modal` from `ui.tsx`.
-- Instructor shell text still contains outdated preview/local-storage/identity claims. The layout and session provider enforce real auth regardless of that copy. There is no connected profile-edit form or logout button in the current Instructor shell/settings UI; do not infer them from the session API.
+- The instructor shell labels the shared workspace. Metadata forms and confirmation dialogs compare the revision at opening with the latest loaded revision. Refreshing a change by another instructor blocks submission of stale values. There is no connected profile-edit form or logout button in the current Instructor shell/settings UI; do not infer them from the session API.
 - `page-navigation.tsx` resets **document** scroll for a new link visit and preserves history/hash/reload restoration. Do not reset editor, sidebar, or preview scroll or remount Monaco solely to scroll a page.
 
 ## Authentication components
@@ -103,10 +103,11 @@ RootLayout
 | `auth-form.tsx`, `validation.ts` | Login/register, pending guards, local input feedback; backend still validates |
 | `auth-client.ts` | Public `AuthUser`, credentialed JSON requests, no-store, 15-second timeout |
 | `auth-shell.tsx`, `auth.css`, `animated-owl.tsx`, `animated-owl.css` | Shared form layout and owl interaction/animation |
+| `frontend/app/lib/api-origin.ts` | Shared API origin for the Next rewrite and server session checks. Configure `API_URL` at build and runtime on Vercel. |
 | `server-student-session.ts`, `server-instructor-session.ts` | Server-only cookie forwarding to `/auth/me` with scoped session; never expose raw tokens |
 | `student-session.ts`, `instructor-session.ts` | Strict public identity parsing, scoped client verification, cross-tab auth-change notification |
 
-`frontend/app/lib/instructor/access.ts` resolves the current account home and designated instructor access. A type containing `ADMIN` does not mean ADMIN is supported by current backend mapping. Google and recovery controls indicate unavailable behavior; no OAuth or recovery flow exists.
+`frontend/app/lib/instructor/access.ts` resolves the current account home and instructor access from the verified role. A type containing `ADMIN` does not mean ADMIN is supported by current backend mapping. Google and recovery controls indicate unavailable behavior; no OAuth or recovery flow exists.
 
 Server guards and client revalidation both fail closed. Student identity/profile state is UUID scoped; localStorage auth-change events request backend verification rather than supplying identity. Client workspaces are hidden/inert while checking, yet retain same-account editor state during recoverable rechecks. Instructor revalidation also uses a visible-tab 60-second interval. Preserve stale-response/abort handling.
 

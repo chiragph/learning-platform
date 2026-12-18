@@ -20,7 +20,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 
 // Exercise the real frontend transport, guard, providers and repositories.
 // Only the backend HTTP boundary and Next router/cookies are substituted.
-function application(withLab = false) {
+function application(withLab = false, signalType = AbortSignal) {
   const calls = [], redirects = [], cache = new Map(), labResults = [];
   const scopedCookies = {};
   let backendUser = alice, cookie = "a".repeat(64), refreshes = 0, snapshot, identity;
@@ -43,7 +43,7 @@ function application(withLab = false) {
       const base = specifier.startsWith("@/") ? path.resolve(specifier.slice(2)) : path.resolve(path.dirname(file), specifier);
       return load([base + ".ts", base + ".tsx"].find(fs.existsSync));
     }
-    vm.runInNewContext(source, { module: compiled, exports: compiled.exports, require, console, window, document, Error, Element: window.Element, URL: window.URL, localStorage: window.localStorage, sessionStorage: window.sessionStorage, fetch, AbortController, AbortSignal, crypto: globalThis.crypto, requestAnimationFrame: callback => setTimeout(callback, 0), cancelAnimationFrame: clearTimeout, process: { env: { NODE_ENV: "production", API_URL: "http://auth-backend.test:4000" } } }, { filename: file });
+    vm.runInNewContext(source, { module: compiled, exports: compiled.exports, require, console, window, document, Error, Element: window.Element, URL: window.URL, localStorage: window.localStorage, sessionStorage: window.sessionStorage, fetch, AbortController, AbortSignal: signalType, crypto: globalThis.crypto, requestAnimationFrame: callback => setTimeout(callback, 0), cancelAnimationFrame: clearTimeout, process: { env: { NODE_ENV: "production", API_URL: "http://auth-backend.test:4000" } } }, { filename: file });
     return compiled.exports;
   }
   const providers = load("app/components/student/student-provider.tsx"), progress = load("app/lib/student/progress.ts");
@@ -195,6 +195,30 @@ test("main's login and registration requests, pending guard and Remember me surv
   }
 });
 
+test("auth requests work without AbortSignal.timeout and distinguish network failures from HTTP errors", async () => {
+  const app = application(false, {});
+  const { authRequest } = app.load("app/components/auth/auth-client.ts");
+  app.setTransport(async () => { throw new TypeError("offline"); });
+  await assert.rejects(authRequest("login", {}), /Unable to reach/);
+  app.setTransport(async () => Response.json({}, { status: 503 }));
+  await assert.rejects(authRequest("login", {}), /temporarily unavailable/);
+  assert.equal(app.calls.length, 2);
+  assert.ok(app.calls[0].options.signal instanceof AbortSignal);
+});
+
+test("rewrite and server requests use one API prefix and reject invalid hosted configuration", async () => {
+  const app = application();
+  const { apiOrigin } = app.load("app/lib/api-origin.ts");
+  for (const suffix of ["", "/", "/api", "/api/"]) {
+    assert.equal(apiOrigin(" https://backend.test" + suffix + " ", true), "https://backend.test");
+  }
+  for (const value of ["", "invalid", "http://backend.test", "https://localhost", "https://backend.test/other", "https://backend.test/?q=a"]) {
+    assert.throws(() => apiOrigin(value, true), /API_URL/);
+  }
+  const config = app.load("next.config.ts").default;
+  assert.equal((await config.rewrites())[0].destination, "http://auth-backend.test:4000/api/:path*");
+});
+
 test("real auth errors do not navigate and verified instructors open the instructor dashboard", async () => {  const app = application(), { AuthForm } = app.load("app/components/auth/auth-form.tsx");
   const target = await mount(() => React.createElement(AuthForm, { mode: "login" }));
   try {
@@ -219,7 +243,7 @@ await submit(target); assert.deepEqual(app.redirects, ["/instructor"]);
   } finally { await instructorTarget.dispose(); }
 });
 
-test("instructor server guard allows only a verified designated account, in production as well as development", async () => {
+test("instructor server guard allows only verified instructor accounts, in production as well as development", async () => {
   const app = application(), { verifyInstructorSession } = app.load("app/components/auth/server-instructor-session.ts");
   app.setTransport(async () => Response.json({ user: { ...instructor, passwordHash: "private", token: "private" } }));
   assert.deepEqual(plain(await verifyInstructorSession()), { status: "authenticated", user: instructor });

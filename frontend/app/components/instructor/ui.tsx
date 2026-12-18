@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { StudentIcon as Icon } from "../student/student-icon";
 import { formatInstructorTimestamp } from "../../lib/instructor/dates";
 import type { ContentTimestamps, CourseFields, PublicationStatus } from "../../lib/instructor/types";
@@ -23,9 +23,16 @@ export function Modal({ title, children, onClose, drawer = false, descriptionId 
     <div className="ins-dialog-head"><h2 id={titleId}>{title}</h2><button type="button" className="ins-icon-button" aria-label="Close dialog" onClick={onClose}><Icon name="close" /></button></div>{children}
   </dialog>;
 }
-export function Confirm({ title, children, label, onConfirm, onClose, destructive = false, error }: { title: string; children: ReactNode; label: string; onConfirm: () => void; onClose: () => void; destructive?: boolean; error?: string }) {
+// Metadata forms and confirmations keep their original values across focus refreshes.
+export function useDialogConflict(revision?: number) {
+  const [openedAt] = useState(revision);
+  return openedAt === revision ? "" : "The shared workspace changed. Close and reopen this dialog to review the latest changes.";
+}
+
+export function Confirm({ revision, title, children, label, onConfirm, onClose, destructive = false, error }: { revision?: number; title: string; children: ReactNode; label: string; onConfirm: () => void; onClose: () => void; destructive?: boolean; error?: string }) {
   const descriptionId = useId();
-  return <Modal title={title} descriptionId={descriptionId} onClose={onClose}><p id={descriptionId} className="ins-dialog-copy">{children}</p>{error && <p className="ins-error" role="alert">{error}</p>}<div className="ins-dialog-actions"><button type="button" className="ins-button secondary" data-autofocus onClick={onClose}>Cancel</button><button type="button" className={`ins-button${destructive ? " destructive" : ""}`} onClick={onConfirm}>{destructive && <TrashIcon />}{label}</button></div></Modal>;
+  const conflict = useDialogConflict(revision);
+  return <Modal title={title} descriptionId={descriptionId} onClose={onClose}><p id={descriptionId} className="ins-dialog-copy">{children}</p>{(conflict || error) && <p className="ins-error" role="alert">{conflict || error}</p>}<div className="ins-dialog-actions"><button type="button" className="ins-button secondary" data-autofocus onClick={onClose}>Cancel</button><button type="button" className={`ins-button${destructive ? " destructive" : ""}`} disabled={!!conflict} onClick={onConfirm}>{destructive && <TrashIcon />}{label}</button></div></Modal>;
 }
 export function TrashIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>;

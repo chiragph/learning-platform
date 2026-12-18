@@ -15,14 +15,14 @@ window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }
 window.HTMLDialogElement.prototype.close = function () { this.open = false; };
 window.matchMedia = () => ({ matches:false });
 const { createRoot } = await import("react-dom/client"), dependency = createRequire(import.meta.url);
-function application({ pathname = () => window.location.pathname } = {}) {
+function application({ fetch, pathname = () => window.location.pathname } = {}) {
   const cache = new Map();
   function load(file) {
     file = path.resolve(file); if (cache.has(file)) return cache.get(file).exports;
     const compiled = { exports:{} }; cache.set(file,compiled);
     const source = ts.transpileModule(fs.readFileSync(file,"utf8"), { compilerOptions:{ jsx:ts.JsxEmit.ReactJSX, module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, esModuleInterop:true } }).outputText;
     function require(specifier) {
-      if (specifier === "../../lib/instructor/remote-repository") return { RemoteInstructorRepository: load("app/lib/instructor/repository.ts").LocalInstructorRepository };
+      if (!fetch && specifier === "../../lib/instructor/remote-repository") return { RemoteInstructorRepository: load("app/lib/instructor/repository.ts").LocalInstructorRepository };
       if (specifier.endsWith(".css")) return {};
       if (specifier === "next/link") return { __esModule:true, default:({ href,children,...props }) => React.createElement("a",{ href,...props },children) };
       if (specifier === "next/navigation") return { usePathname:pathname, useSearchParams:() => new URLSearchParams(window.location.search), useRouter:() => ({ push() {} }) };
@@ -30,7 +30,7 @@ function application({ pathname = () => window.location.pathname } = {}) {
       const base = specifier.startsWith("@/") ? path.resolve(specifier.slice(2)) : path.resolve(path.dirname(file),specifier);
       return load([base + ".ts",base + ".tsx"].find(fs.existsSync));
     }
-    vm.runInNewContext(source,{ module:compiled,exports:compiled.exports,require,window,document,console,Error,localStorage:window.localStorage,FormData:window.FormData,Element:window.Element,structuredClone,URLSearchParams,crypto:globalThis.crypto },{ filename:file });
+    vm.runInNewContext(source,{ module:compiled,exports:compiled.exports,require,fetch,window,document,console,Error,localStorage:window.localStorage,FormData:window.FormData,Element:window.Element,structuredClone,URLSearchParams,crypto:globalThis.crypto },{ filename:file });
     return compiled.exports;
   }
   const { InstructorProvider } = load("app/components/instructor/instructor-provider.tsx");
@@ -88,6 +88,43 @@ test("course UI creates a validated draft, searches, prevents duplicates and per
   } finally { await page.close(); }
 });
 
+test("a focus refresh cannot silently rebase an open course form or confirmation", async () => {
+  window.localStorage.clear();
+  let revision = 1, saves = 0;
+  const app = application({ fetch: async (_url, options) => {
+    if (options.body) saves++;
+    return Response.json({ state, revision });
+  } });
+  const state = app.load("app/lib/instructor/repository.ts").seedInstructorState();
+  const node = document.createElement("div");
+  document.body.append(node);
+  const root = createRoot(node);
+  try {
+    const View = app.load("app/components/instructor/courses-view.tsx").CoursesView;
+    await act(async () => root.render(app.tree(View)));
+    for (const action of ["Edit course", "Unpublish course"]) {
+      const menu = await details(node, "Actions for HTML");
+      await click(button(menu, action));
+      const dialog = node.querySelector("dialog");
+      if (action === "Edit course") await value(dialog.querySelector('[name="title"]'), "Unsaved edit");
+      revision++;
+      await act(async () => window.dispatchEvent(new window.Event("focus")));
+      assert.match(dialog.textContent, /shared workspace changed/);
+      if (action === "Edit course") {
+        assert.equal(dialog.querySelector('[name="title"]').value, "Unsaved edit");
+        await submit(dialog);
+      } else {
+        assert.equal(button(dialog, action).disabled, true);
+      }
+      await click(button(dialog, "Cancel"));
+    }
+    assert.equal(saves, 0);
+  } finally {
+    await act(async () => root.unmount());
+    node.remove();
+  }
+});
+
 test("course publication and archiving require confirmation; cancellation leaves content intact", async () => {
   const page = await mount("courses-view","CoursesView");
   try {
@@ -140,7 +177,7 @@ test("workspace navigation, mobile drawer, collapse, Escape and dialog focus res
     await click(node.querySelector('[aria-label="Collapse sidebar"]')); assert.ok(node.querySelector(".is-collapsed"));
     const trigger = node.querySelector('[aria-label="Open navigation"]'); trigger.focus(); await click(trigger); assert.ok(node.querySelector("dialog[open]"));
     await act(async () => node.querySelector("dialog").dispatchEvent(new window.Event("cancel",{ cancelable:true }))); assert.equal(node.querySelector("dialog"),null); assert.equal(document.activeElement,trigger);
-    const menu = await details(node,"Instructor preview profile"); await act(async () => document.dispatchEvent(new window.KeyboardEvent("keydown",{ key:"Escape",bubbles:true }))); assert.equal(menu.open,false);
+    const menu = await details(node,"Instructor profile"); await act(async () => document.dispatchEvent(new window.KeyboardEvent("keydown",{ key:"Escape",bubbles:true }))); assert.equal(menu.open,false);
   } finally { await act(async () => root.unmount()); node.remove(); }
 });
 

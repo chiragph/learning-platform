@@ -52,7 +52,7 @@ export type InstructorCommand =
   | { type: "activity.archive"; courseId: string; moduleId: string; activityId: string; archived: boolean }
   | { type: "activity.delete"; courseId: string; moduleId: string; activityId: string };
 
-export type RepositorySnapshot = { state: InstructorState; ready: boolean; warning: string; writable: boolean };
+export type RepositorySnapshot = { revision?: number; state: InstructorState; ready: boolean; warning: string; writable: boolean };
 export interface InstructorRepository {
   getSnapshot(): RepositorySnapshot;
   getServerSnapshot(): RepositorySnapshot;

@@ -37,7 +37,7 @@ Runtime catalog installation mutates module-level collections inside the client 
 
 `backend/src/main.ts` creates Nest with an Express JSON parser (2 MiB limit), configured credentialed CORS, graceful shutdown hooks, and global `/api` prefix. `AppModule` imports global `PrismaModule` and `AuthModule`; it registers `LearningController`/`LearningService` directly. There is no separate `LearningModule`, generic roles guard, DTO directory, Swagger contract, or global validation pipe in this checkout.
 
-`AuthService` owns input validation, password checks and database sessions. `LearningController.user()` authenticates the role cookie and checks the required public role on every endpoint. `LearningService` performs ownership filtering, revision checks, transactions, publication, grading, and review. Health endpoints are independent of workspace authorization. See the [complete implemented endpoint inventory](BACKEND-GUIDE.md#implemented-api-endpoints).
+`AuthService` owns input validation, password checks and database sessions. `LearningController.user()` authenticates the role cookie and checks the required public role on every endpoint. `LearningService` enforces student isolation and shared instructor access, revision checks, transactions, publication, grading, and review. Health endpoints are independent of workspace authorization. See the [complete implemented endpoint inventory](BACKEND-GUIDE.md#implemented-api-endpoints).
 
 ## Database design
 
@@ -48,8 +48,8 @@ Relational rows anchor identities, ownership, revisions, live-version pointers, 
 ```mermaid
 erDiagram
   User ||--o{ Session : authenticates
-  User ||--o| InstructorWorkspace : authors
-  User ||--o{ LearningCourse : owns
+  User ||--o| InstructorWorkspace : initializes
+  User ||--o{ LearningCourse : creates
   User ||--o| LearningProgress : tracks
   LearningCourse ||--o{ LearningPublication : versions
   User ||--o{ LearningQuizAttempt : submits
@@ -80,7 +80,7 @@ sequenceDiagram
   N-->>B: Protected layout, then client revalidation
 ```
 
-Registration always creates a Student; the reserved instructor cannot register publicly. The designated identity must also have stored `INSTRUCTOR` role. Other stored roles, including `ADMIN`, currently map to public `STUDENT` access. This is a deliberate single-instructor deployment restriction, not general enum-based RBAC.
+Registration always creates a Student; the reserved instructor cannot register publicly. Every verified account with the stored `INSTRUCTOR` role has equal access to the shared workspace. Other stored roles, including `ADMIN`, currently map to public `STUDENT` access. Each login creates its own expiring session.
 
 Passwords use salted scrypt; opaque random 256-bit session tokens are SHA-256 hashed in the database. Normal sign-in lasts 12 hours server-side with a browser-session cookie. Remember me uses a persistent cookie and 30-day expiry. Cookies are HttpOnly, SameSite=Lax, path `/`, Secure in production. Tokens are never returned in JSON or exposed to client props.
 
@@ -91,7 +91,7 @@ Auth and learning writes require JSON, reject cross-site fetch metadata and disa
 ## Curriculum authoring and publication
 
 1. `RemoteInstructorRepository` loads `{state, revision}` from `GET /api/learning/instructor`.
-2. On first access, the service transactionally creates the instructor workspace, stable baseline courses and immutable baseline publications. Catalog loading also invokes initialization if the designated instructor already exists. No instructor account means no automatic baseline delivery.
+2. On first access, the service transactionally creates the instructor workspace, stable baseline courses and immutable baseline publications. Catalog loading also invokes initialization if an instructor already exists. A global advisory transaction lock and the unique checked `workspaceKey` protect concurrent first access. Both historical `ownerId` columns retain attribution only. No instructor account means no automatic baseline delivery.
 3. A valid older `decode-instructor-preview-v1` backup with recorded changes can import into revision zero. The original backup remains; conflicts/recovery errors never silently overwrite it. Imported/new edited content remains draft work.
 4. Course/module/activity actions and typed editor saves go to `POST /api/learning/instructor/commands` with an outer workspace `expectedRevision`. Content-save commands also carry activity draft revision/timestamp expectations.
 5. The service runs shared `applyInstructorCommand` rules and compare-and-swap persistence in a transaction. Failed/stale saves do not replace acknowledged state. The UI reloads on 409 and reports the conflict.
@@ -140,7 +140,7 @@ sequenceDiagram
   S->>L: Save code/steps, then complete workshop via progress update
   L->>D: Transaction: validate all steps, store progress + source snapshot
   I->>L: GET instructor/submissions and /:id/code
-  L-->>I: Owned submission metadata and source
+  L-->>I: Shared submission metadata and source
   I->>L: POST instructor/reviews with expectedRevision
   L->>D: Save status/private feedback; publish feedback for final review states
   S->>L: GET submissions

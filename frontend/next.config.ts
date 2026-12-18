@@ -1,10 +1,11 @@
+import { apiOrigin } from "./app/lib/api-origin";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   async rewrites() {
     return [{
       source: "/api/:path*",
-      destination: `${process.env.API_URL ?? "http://localhost:4000"}/api/:path*`,
+      destination: `${apiOrigin()}/api/:path*`,
     }];
   },
   /* config options here */

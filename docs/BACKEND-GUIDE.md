@@ -40,9 +40,9 @@ Normal sessions have 12-hour server expiry with a browser-session cookie; Rememb
 
 Sign-in writes the appropriate role cookie and alias. Scoped reads prefer their role cookie, use the alias only if it is absent, and validate a 64-character lowercase hex token. Invalid present scoped cookies do not fall back. Scoped logout checks actual role, revokes only that token, and clears matching cookie aliases; independent role sessions remain intact. Invalid scope values, including `admin`, return 400.
 
-The backend currently recognizes only the reserved identity **with stored `INSTRUCTOR` role** as public Instructor. Every other stored role maps to Student, including `ADMIN`. This logic is in `account-access.ts`, mirrored for UI routing in `frontend/app/lib/instructor/access.ts`. Adding another instructor/admin requires an explicit coordinated auth change, not just an enum assignment.
+Every verified account with the stored `INSTRUCTOR` role has equal instructor access. Every other stored role maps to Student, including `ADMIN`. This logic is in `account-access.ts`, mirrored for UI routing in `frontend/app/lib/instructor/access.ts`. The reserved email restriction concerns public registration only.
 
-`LearningController.user()` authenticates the expected workspace cookie via `AuthService`, requires the exact public role, and returns the session-derived user ID. Service queries filter by owner/student ID; clients cannot select another student identity. Auth and learning mutations require JSON and reject disallowed supplied Origin or `Sec-Fetch-Site: cross-site`. CORS uses the same allowlist. Requests without Origin are accepted when otherwise valid; do not claim a separate CSRF-token system exists.
+`LearningController.user()` authenticates the expected workspace cookie via `AuthService`, requires the exact public role, and returns the session-derived user ID. Student queries filter by session-derived student ID. Instructor queries cover the shared catalog; clients cannot select another student identity. Auth and learning mutations require JSON and reject disallowed supplied Origin or `Sec-Fetch-Site: cross-site`. CORS uses the same allowlist. Requests without Origin are accepted when otherwise valid; do not claim a separate CSRF-token system exists.
 
 `FRONTEND_URL` sets the primary exact origin; `FRONTEND_ORIGINS` adds comma-separated origins. Development loopback primary origins also permit explicit ports 3000/3001/3100 on localhost, IPv4 and IPv6 loopback. Production allows configured exact origins only. Invalid origin configuration fails rather than widening access.
 
@@ -66,7 +66,7 @@ Health/database checks `users`, not all learning tables, migration status or pro
 
 ### Instructor learning endpoints
 
-All require the verified designated Instructor.
+All require a verified instructor session.
 
 | Method/path | Request | Response |
 | --- | --- | --- |
@@ -74,8 +74,8 @@ All require the verified designated Instructor.
 | `POST /api/learning/instructor/import-drafts` | `{raw: string}`: serialized valid legacy instructor backup | `{state, revision: 1}`; only succeeds at workspace revision zero |
 | `POST /api/learning/instructor/commands` | `{expectedRevision: integer, command: InstructorCommand}` | `{state, id, revision}`; ID identifies affected/created item |
 | `GET /api/learning/instructor/insights` | No filters/paging | `{courses, registeredStudents}`; per-course started-student/completion summaries |
-| `GET /api/learning/instructor/submissions` | No filters/paging | `{records: Submission[]}`; only owned-course records, newest first, maximum 500 |
-| `GET /api/learning/instructor/submissions/:id/code` | Submission ID | Raw `Code` object `{html, css, javascript}`; owner-only, 404 if missing/out of scope |
+| `GET /api/learning/instructor/submissions` | No filters/paging | `{records: Submission[]}`; shared course records, newest first, maximum 500 |
+| `GET /api/learning/instructor/submissions/:id/code` | Submission ID | Raw `Code` object `{html, css, javascript}`; instructors only, 404 if missing |
 | `POST /api/learning/instructor/reviews` | `{id, status, feedback, expectedRevision}` | Refreshed `{records: Submission[]}` for that instructor |
 
 ### Student learning endpoints
@@ -139,15 +139,15 @@ Command errors normally become 400; outer compare-and-swap mismatches become 409
 
 ### Submission projection and reviews
 
-`GET` list results include `id`, `studentName`, `referenceId`, `courseId`, `activityId`, `courseTitle`, `workshopTitle`, `projectTitle` (alias of workshop title), `status`, `feedback`, `revision`, `createdAt`, `submittedAt` (alias of creation), `updatedAt`, and nullable `reviewedAt`. They omit source; source has a separate owner-only instructor endpoint. Date objects serialize as ISO strings.
+`GET` list results include `id`, `studentName`, `referenceId`, `courseId`, `activityId`, `courseTitle`, `workshopTitle`, `projectTitle` (alias of workshop title), `status`, `feedback`, `revision`, `createdAt`, `submittedAt` (alias of creation), `updatedAt`, and nullable `reviewedAt`. They omit source; source has a separate instructor endpoint. Date objects serialize as ISO strings.
 
-Review status is one of `pending`, `in-review`, `reviewed`, `changes-requested`. Feedback is a string of at most 10,000 characters; final statuses require at least three trimmed characters. Saves check submission revision and publication-course ownership. Final states copy feedback to `publishedFeedback` and stamp `reviewedAt`; nonfinal saves change only private draft feedback/status and preserve previous published feedback. Student projection reads only published feedback.
+Review status is one of `pending`, `in-review`, `reviewed`, `changes-requested`. Feedback is a string of at most 10,000 characters; final statuses require at least three trimmed characters. Saves check the shared submission revision. Final states copy feedback to `publishedFeedback` and stamp `reviewedAt`; nonfinal saves change only private draft feedback/status and preserve previous published feedback. Student projection reads only published feedback.
 
 Resubmit requires an own `changes-requested` submission and a saved `project-<referenceId>` draft. It replaces code on the same row, clears private feedback, sets pending and advances revision. It preserves published feedback/reviewedAt and the original pinned publication; it does not create a separate resubmission attempt/audit event. No file bytes or ZIP metadata are persisted through these APIs.
 
 ### Insights contract
 
-`courses[]` has `id`, `title`, `students[]`, `learners`, `completed`. Student entries include `id`, `name`, `completed`, `total`, `started`, `updatedAt`. Started means a matching recorded visit or completion; quiz completion means best percent >=70. `registeredStudents` counts stored `STUDENT` roles. This is current progress-based visibility, not enrollment or historical analytics. The current query selects owned courses with a live pointer without excluding archived courses; do not assume insights exactly equals the student catalog.
+`courses[]` has `id`, `title`, `students[]`, `learners`, `completed`. Student entries include `id`, `name`, `completed`, `total`, `started`, `updatedAt`. Started means a matching recorded visit or completion; quiz completion means best percent >=70. `registeredStudents` counts stored `STUDENT` roles. This is current progress-based visibility, not enrollment or historical analytics. The current query selects all courses with a live pointer without excluding archived courses; do not assume insights exactly equals the student catalog.
 
 ## Errors and boundary limitations
 
@@ -171,16 +171,16 @@ Active source: [schema.prisma](../backend/prisma/schema.prisma), [Prisma configu
 
 | Model → SQL table | Identity/data | Relationships |
 | --- | --- | --- |
-| `User` → `users` | UUID, name, unique email, mapped password hash, `UserRole`, timestamptz creation/update | Sessions, optional workspace/progress, owned courses, quiz attempts, submissions |
+| `User` → `users` | UUID, name, unique email, mapped password hash, `UserRole`, timestamptz creation/update | Sessions, optional workspace/progress, created courses, quiz attempts, submissions |
 | `Session` → `sessions` | UUID, unique mapped token hash, user UUID, expiry/creation | User FK uses `CASCADE`; indexes on user and expiry |
-| `InstructorWorkspace` → `instructor_workspaces` | Owner UUID PK, revision, JSONB document, updated timestamp | One per owner; User deletion restricted |
-| `LearningCourse` → `learning_courses` | Stable text ID, owner UUID, optional unique live-publication UUID, archive flag | Owner, many versions, optional live version |
+| `InstructorWorkspace` → `instructor_workspaces` | Initializer UUID PK, unique fixed `workspaceKey`, revision, JSONB document, updated timestamp | One shared row. User deletion restricted |
+| `LearningCourse` → `learning_courses` | Stable text ID, creator UUID, optional unique live-publication UUID, archive flag | Creator, many versions, optional live version |
 | `LearningPublication` → `learning_publications` | UUID, text course ID, immutable JSONB document, creation | Course, attempts, submissions; optional live-course backlink |
 | `LearningProgress` → `learning_progress` | Student UUID PK, revision, JSONB document, update | One per student; deletion restricted |
 | `LearningQuizAttempt` → `learning_quiz_attempts` | UUID, student/publication UUIDs, activity text ID, request key, payload hash, JSON result, creation | Immutable; unique student/request key, index student/activity |
 | `LearningSubmission` → `learning_submissions` | UUID, student/publication UUIDs, activity/reference/course text IDs, title snapshots, source JSON, status/private+published feedback, revision and timestamps | Student and publication references; indexes student/reference and course/status |
 
-`UserRole` has `ADMIN`, `INSTRUCTOR`, `STUDENT`, but public access is narrower as described above. IDs inside JSON documents are not separate SQL Module/Activity/Lesson/Quiz/Workshop tables. `LearningSubmission.courseId` is a snapshot scalar, not an extra Prisma FK; ownership is checked through its publication/course relation.
+`UserRole` has `ADMIN`, `INSTRUCTOR`, `STUDENT`, but public access is narrower as described above. IDs inside JSON documents are not separate SQL Module/Activity/Lesson/Quiz/Workshop tables. `LearningSubmission.courseId` is a snapshot scalar, not an extra Prisma FK; the publication ties it to a course and the student FK identifies the submitter.
 
 The initial/auth tables use explicit snake_case column maps. New learning columns mostly retain Prisma camelCase names while tables use snake_case; write SQL using actual names rather than guessing mappings. Prisma declares learning FKs `RESTRICT`; migration SQL additionally provides:
 
@@ -198,12 +198,13 @@ These constraints are not all represented in Prisma's declarative schema. Never 
 | `20261022000000_init` | Public schema, UserRole and users |
 | `20261024000000_auth_sessions` | Sessions, indexes and cascading user relation |
 | `20261027000100_learning_workflow` | Six learning tables, ownership/history references, indexes, checks and immutable-history triggers |
+| `20261218000000_shared_workspace` | Adds one checked unique key to the existing document. Both SQL `ownerId` columns retain attribution as `initializedById` and `createdById` in Prisma. See the [rollout guide](SHARED-WORKSPACE.md). |
 
 Prisma config selects only `backend/prisma/schema.prisma`. `backend/docs/stage-5e/schema.proposed.prisma` is unselected historical design. No standard seed script/configuration exists.
 
-Instructor provisioning is an explicit `scripts/provision-instructor.cjs` transaction through `instructor:provision`, using the owner-provided local bootstrap variable and the existing password helper. It verifies existing password/UUID/hash rather than overwriting credentials; matching reserved student account promotion revokes old sessions. Conflicting normalized identities/passwords abort. The `--check` mode reports readiness/counts without provisioning. This is an account operation, not a migration hook.
+Instructor provisioning is an explicit `scripts/provision-instructor.cjs` transaction through `instructor:provision`, using `INSTRUCTOR_EMAIL`, `INSTRUCTOR_BOOTSTRAP_PASSWORD` and the existing password helper. It verifies existing password/UUID/hash rather than overwriting credentials; matching student account promotion revokes old sessions. Conflicting normalized identities/passwords abort. The `--check` mode reports readiness/counts without provisioning. This is an account operation, not a migration hook.
 
-`LearningService.initialize()` lazily seeds baseline workspace/courses/publications under an owner advisory lock, both on instructor workspace access and during catalog loading when the instructor exists. Valid legacy browser drafts can import only before server edits (revision zero); originals are retained. Historical student demo progress is not imported as verified quiz attempts.
+`LearningService.initialize()` lazily seeds baseline workspace/courses/publications under one global advisory transaction lock, both on instructor workspace access and during catalog loading when any instructor exists. Valid legacy browser drafts can import only before server edits (revision zero); originals are retained. Historical student demo progress is not imported as verified quiz attempts.
 
 Run commands in `backend/`:
 
@@ -231,7 +232,7 @@ Review target database, backups, SQL and data compatibility before applying. `mi
 | `npm run lint` | oxlint on `src/` and `test/` |
 | `npm run build` | Shared-domain bundle, Prisma generation, Nest TypeScript build |
 | `npm run test:auth:live` | Uses running frontend/API/database; verifies proxy/auth/routing/hash/expiry/logout, cleans its temporary user; optional instructor check if bootstrap variable supplied |
-| `npm run test:learning:integration` | Builds, then tests real authenticated HTTP/SQL in a uniquely named `workflow_test_...` schema; applies every committed migration and drops only that test schema in cleanup |
+| `npm run test:learning:integration` | Requires `TEST_DATABASE_URL` for an isolated loopback database. Builds, then tests real authenticated HTTP/SQL in a uniquely named `workflow_test_...` schema; applies every committed migration and drops only that test schema in cleanup |
 
 Use an approved local test database and schema privileges before integration scripts. They mutate/delete test data and are not read-only schema validation. No learning-specific unit spec exists in `src/learning/`; the PostgreSQL workflow script is the main backend learning regression coverage. See [review-time test results](PROJECT-STATUS.md#testing-status); historical reports are not a current test run.
 

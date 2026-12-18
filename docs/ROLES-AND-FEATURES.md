@@ -10,7 +10,7 @@ Reviewed **2026-10-27**, source commit `59614ec`. [Agent entry](../AGENTS.md) ·
 - **Branch frontend:** UI exists on `feature/admin-dashboard`, outside this checkout, awaiting backend integration.
 - **Planned:** no active implementation of the stated capability.
 
-Role enum values alone do not establish access. Current registration is Student-only; Instructor access requires the designated identity and stored role; stored ADMIN currently maps to public Student. See [authentication](BACKEND-GUIDE.md#authentication-cookies-and-authorization).
+Role enum values alone do not establish access. Current registration is Student-only; Instructor access requires a verified session and stored `INSTRUCTOR` role; stored ADMIN currently maps to public Student. See [authentication](BACKEND-GUIDE.md#authentication-cookies-and-authorization).
 
 ## Student
 
@@ -35,11 +35,11 @@ Saving source/learning updates is asynchronous and optimistic in the view. Treat
 
 ## Instructor
 
-The active workspace is authenticated and account-backed, despite remaining preview text in its shell. Public registration does not create Instructors. There is one designated instructor, explicitly provisioned with the existing script.
+The active workspace is shared by all authenticated instructors. Public registration does not create Instructors. An authorized operator provisions each account independently.
 
 | Capability | Status | Actual behavior and limits | Main evidence |
 | --- | --- | --- | --- |
-| Dashboard/overview | Implemented | Curriculum summaries and connected student insight data; shell identity/copy remains partly obsolete | `frontend/app/components/instructor/overview-view.tsx`, `insights-view.tsx`, `instructor-shell.tsx` |
+| Dashboard/overview | Implemented | Curriculum summaries and connected student insight data; the shell identifies the shared workspace | `frontend/app/components/instructor/overview-view.tsx`, `insights-view.tsx`, `instructor-shell.tsx` |
 | Course/curriculum management | Implemented | Course metadata and duplication; module/activity creation/edit/reordering/moving; archive/restore and guarded deletion of eligible local drafts. Stable seeded/published identities remain protected | `courses-view.tsx`, `curriculum-view.tsx`; `frontend/app/lib/instructor/repository.ts`, `types.ts` |
 | Theory editor | Implemented | Ordered structured blocks, safe resources/code examples, preview, incomplete draft saves, readiness and stale-draft protection | `frontend/app/components/instructor/theory-editor.tsx`; `frontend/app/lib/instructor/theory.ts`, `theory-types.ts` |
 | Quiz editor | Implemented | Questions/options/points/correct answer/explanation; add/edit/duplicate/reorder/delete, draft/readiness checks and isolated weighted preview | `frontend/app/components/instructor/quiz-editor.tsx`, `quiz-preview.tsx`; `frontend/app/lib/instructor/quiz.ts` |
@@ -47,10 +47,10 @@ The active workspace is authenticated and account-backed, despite remaining prev
 | Workshop management | Partial | Step/requirements/deliverables/resources/source/guidance editing, preview and publishing are connected. Upload-related content configuration does not supply actual file storage | `frontend/app/components/instructor/workshop-editor.tsx`; `frontend/app/lib/instructor/workshop-types.ts` |
 | Publishing | Implemented | Course-level explicit publication validates active content, creates immutable snapshots and changes live pointer; edits remain draft, unpublish/archive suppress delivery without deleting history | `RemoteInstructorRepository`, `LearningService.command()`, `frontend/app/lib/learning/domain.ts` |
 | Legacy draft import | Implemented, constrained | Valid recorded-change browser backup can import into untouched server workspace; preserves browser original and reports conflicts | `frontend/app/lib/instructor/remote-repository.ts`, backend `importDrafts()` |
-| Student insights | Partial | Real started-student activity/completion per owned live course and registered Student count; no enrollment cohorts or reliable historical analytics, and archived live courses are not excluded by the current query | `frontend/app/components/instructor/insights-view.tsx`, backend `insights()` |
+| Student insights | Partial | Real started-student activity/completion per live course and registered Student count; no enrollment cohorts or reliable historical analytics, and archived live courses are not excluded by the current query | `frontend/app/components/instructor/insights-view.tsx`, backend `insights()` |
 | Submission review | Implemented for source workflow | Filter loaded records, inspect/download saved JSON source, save private feedback, publish feedback using Reviewed/Changes requested, and review resubmissions. Lists cap at 500 with client-side filters | `frontend/app/components/instructor/submissions-view.tsx`, backend submission/review methods |
 | Profile/settings/sign-out UI | Partial | Connected-workspace explanatory information and shared theme toggle; no account-edit form or Instructor logout control in current shell/settings, although scoped logout API exists | `frontend/app/instructor/settings/page.tsx`, `instructor-shell.tsx`, `instructor-session-provider.tsx` |
-| Multiple instructor accounts / assignment | Planned | Single-identity mapping and initialization do not implement a general instructor-management platform | `backend/src/auth/account-access.ts`, `LearningService.initialize()/publications()` |
+| Multiple instructor accounts | Implemented | Equal course, review and insight access. Each device has an independent session. Concurrent saves check the shared revision | `backend/src/auth/account-access.ts`, `LearningService.initialize()/publications()` |
 
 `reviewed` means feedback was published; no separate approval grade exists. Resubmission updates the same delivered-source row and revision, preserving prior published feedback. Historical local demo submission helpers are not the real runtime review store.
 

@@ -13,27 +13,49 @@ const safeKey = (v: any) =>
   typeof v === 'string' &&
   /^[a-zA-Z0-9:_-]{1,150}$/.test(v) &&
   !['__proto__', 'constructor', 'prototype'].includes(v);
+const sharedWorkspace = { workspaceKey: 'shared' };
+
 @Injectable()
 export class LearningService {
   constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
-  async initialize(ownerId: string) {
+
+  private async initialize(instructorId?: string) {
+    // Avoid serializing reads after the first successful initialization.
+    const lookup = { where: sharedWorkspace, select: { workspaceKey: true } };
+    if (await this.db.instructorWorkspace.findUnique(lookup)) return;
     await this.db.$transaction(async (tx) => {
-      // Serialize first-time seed initialization across browser tabs/processes.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ownerId}))`;
-      if (await tx.instructorWorkspace.findUnique({ where: { ownerId } }))
-        return;
+      // Tabs, API instances and the student catalog can all race on first use.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('decode-instructor-workspace'))`;
+      if (await tx.instructorWorkspace.findUnique(lookup)) return;
+
+      const initializedById =
+        instructorId ??
+        (
+          await tx.user.findFirst({
+            where: { role: 'INSTRUCTOR' },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true },
+          })
+        )?.id;
+      if (!initializedById) return;
       const state = domain.seedInstructorState();
+
       await tx.instructorWorkspace.create({
-        data: { ownerId, document: state },
+        data: { ...sharedWorkspace, initializedById, document: state },
       });
+
       for (const course of state.courses) {
-        await tx.learningCourse.create({ data: { id: course.id, ownerId } });
+        await tx.learningCourse.create({
+          data: { id: course.id, createdById: initializedById },
+        });
+
         const version = await tx.learningPublication.create({
           data: {
             courseId: course.id,
             document: domain.publishCourse(state, course, true),
           },
         });
+
         await tx.learningCourse.update({
           where: { id: course.id },
           data: { liveVersionId: version.id },
@@ -41,14 +63,15 @@ export class LearningService {
       }
     });
   }
-  async workspace(ownerId: string) {
-    await this.initialize(ownerId);
+
+  async workspace(instructorId: string) {
+    await this.initialize(instructorId);
     const row = await this.db.instructorWorkspace.findUniqueOrThrow({
-      where: { ownerId },
+      where: sharedWorkspace,
     });
     return { state: row.document, revision: row.revision };
   }
-  async importDrafts(ownerId: string, body: any) {
+  async importDrafts(createdById: string, body: any) {
     if (!object(body) || typeof body.raw !== 'string')
       throw new BadRequestException('Invalid browser draft backup.');
     const decoded = domain.decodeInstructorStorage(body.raw);
@@ -67,7 +90,7 @@ export class LearningService {
         c.status = 'draft';
     return this.db.$transaction(async (tx) => {
       const changed = await tx.instructorWorkspace.updateMany({
-        where: { ownerId, revision: 0 },
+        where: { ...sharedWorkspace, revision: 0 },
         data: { document: state, revision: 1 },
       });
       if (!changed.count)
@@ -75,20 +98,16 @@ export class LearningService {
           'Server content already exists. Browser drafts were preserved.',
         );
       for (const c of state.courses) {
-        const existing = await tx.learningCourse.findUnique({
+        await tx.learningCourse.upsert({
           where: { id: c.id },
+          create: { id: c.id, createdById, archived: c.archived },
+          update: {},
         });
-        if (existing && existing.ownerId !== ownerId)
-          throw new ConflictException('Course identifier is already used.');
-        if (!existing)
-          await tx.learningCourse.create({
-            data: { id: c.id, ownerId, archived: c.archived },
-          });
       }
       return { state, revision: 1 };
     });
   }
-  async command(ownerId: string, body: any) {
+  async command(createdById: string, body: any) {
     if (
       !object(body) ||
       !Number.isSafeInteger(body.expectedRevision) ||
@@ -119,11 +138,11 @@ export class LearningService {
       throw new BadRequestException('Use a valid course identifier.');
     return this.db.$transaction(async (tx) => {
       const row = await tx.instructorWorkspace.findUniqueOrThrow({
-        where: { ownerId },
+        where: sharedWorkspace,
       });
       if (row.revision !== body.expectedRevision)
         throw new ConflictException(
-          'Content changed in another tab. Reload the saved content before retrying.',
+          'The shared workspace changed. Reload the saved content before retrying.',
         );
       let result: any;
       try {
@@ -139,20 +158,15 @@ export class LearningService {
           'draft';
       }
       const changed = await tx.instructorWorkspace.updateMany({
-        where: { ownerId, revision: row.revision },
+        where: { ...sharedWorkspace, revision: row.revision },
         data: { document: result.state, revision: { increment: 1 } },
       });
       if (changed.count !== 1)
         throw new ConflictException('Content changed. Reload before retrying.');
       for (const course of result.state.courses) {
-        const exists = await tx.learningCourse.findUnique({
-          where: { id: course.id },
-        });
-        if (exists && exists.ownerId !== ownerId)
-          throw new ConflictException('Course identifier is already in use.');
         await tx.learningCourse.upsert({
           where: { id: course.id },
-          create: { id: course.id, ownerId, archived: course.archived },
+          create: { id: course.id, createdById, archived: course.archived },
           update: { archived: course.archived },
         });
       }
@@ -180,21 +194,14 @@ export class LearningService {
       return { state: result.state, id: result.id, revision: row.revision + 1 };
     });
   }
+
   async publications() {
-  const instructors = await this.db.user.findMany({
-    where: { role: 'INSTRUCTOR' },
-    select: { id: true },
-  });
-
-  for (const instructor of instructors) {
-    await this.initialize(instructor.id);
+    await this.initialize();
+    return this.db.learningCourse.findMany({
+      where: { archived: false, liveVersionId: { not: null } },
+      include: { liveVersion: true },
+    });
   }
-
-  return this.db.learningCourse.findMany({
-    where: { archived: false, liveVersionId: { not: null } },
-    include: { liveVersion: true },
-  });
-}
   async curriculum() {
     return {
       courses: (await this.publications()).map((c) => ({
@@ -619,11 +626,9 @@ export class LearningService {
       return result;
     });
   }
-  async submissions(userId: string, instructor = false) {
+  async submissions(scope: { studentId: string } | 'instructor') {
     const rows = await this.db.learningSubmission.findMany({
-      where: instructor
-        ? { publication: { course: { ownerId: userId } } }
-        : { studentId: userId },
+      where: scope === 'instructor' ? {} : scope,
       include: { student: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
       take: 500,
@@ -639,7 +644,7 @@ export class LearningService {
         workshopTitle: r.workshopTitle,
         projectTitle: r.workshopTitle,
         status: r.status,
-        feedback: instructor ? r.feedback : r.publishedFeedback,
+        feedback: scope === 'instructor' ? r.feedback : r.publishedFeedback,
         revision: r.revision,
         createdAt: r.createdAt,
         submittedAt: r.createdAt,
@@ -648,7 +653,7 @@ export class LearningService {
       })),
     };
   }
-  async review(ownerId: string, body: any) {
+  async review(body: any) {
     if (
       !object(body) ||
       !safeKey(body.id) ||
@@ -669,7 +674,6 @@ export class LearningService {
       where: {
         id: body.id,
         revision: body.expectedRevision,
-        publication: { course: { ownerId } },
       },
       data: {
         status: body.status,
@@ -684,11 +688,11 @@ export class LearningService {
       throw new ConflictException(
         'Review changed or is unavailable. Reload before saving.',
       );
-    return this.submissions(ownerId, true);
+    return this.submissions('instructor');
   }
-  async submissionCode(ownerId: string, id: string) {
+  async submissionCode(id: string) {
     const row = await this.db.learningSubmission.findFirst({
-      where: { id, publication: { course: { ownerId } } },
+      where: { id },
       select: { code: true },
     });
     if (!row) throw new NotFoundException('Submission not found.');
@@ -726,9 +730,9 @@ export class LearningService {
       return { ok: true };
     });
   }
-  async insights(ownerId: string) {
+  async insights() {
     const courses = await this.db.learningCourse.findMany({
-      where: { ownerId, liveVersionId: { not: null } },
+      where: { liveVersionId: { not: null } },
       include: { liveVersion: true },
     });
     const records = await this.db.learningProgress.findMany({

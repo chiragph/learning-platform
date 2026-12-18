@@ -120,7 +120,7 @@ async function expectPageRedirect(path, cookie, destination) {
     );
 
     if (process.env.INSTRUCTOR_BOOTSTRAP_PASSWORD) {
-      const instructorEmail = 'decode.instructor@gmail.com';
+      const instructorEmail = (process.env.INSTRUCTOR_EMAIL ?? 'decode.instructor@gmail.com').trim().toLowerCase();
       assert.equal((await api('register', { name: 'Impersonator', email: instructorEmail, password })).response.status, 409);
       assert.equal((await api('login', { email: instructorEmail, password: 'incorrect password' })).response.status, 401);
       const instructorLogin = await api('login', { email: instructorEmail, password: process.env.INSTRUCTOR_BOOTSTRAP_PASSWORD });

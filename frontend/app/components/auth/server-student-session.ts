@@ -1,3 +1,4 @@
+import { apiOrigin } from "../../lib/api-origin";
 import "server-only";
 import { cookies } from "next/headers";
 import { studentSessionResponse, type StudentSession } from "./student-session";
@@ -11,7 +12,7 @@ export async function verifyStudentSession(): Promise<StudentSession> {
   const token = (scoped ?? cookieStore.get("decode_session"))?.value;
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return { status: "anonymous" };
   try {
-    const response = await fetch(`${process.env.API_URL ?? "http://localhost:4000"}/api/auth/me?scope=student`, {
+    const response = await fetch(`${apiOrigin()}/api/auth/me?scope=student`, {
       headers: { Cookie: `${cookieName}=${token}` },
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),

@@ -6,7 +6,7 @@ Next.js App Router frontend for DECODE's public site and protected Student/Instr
 
 Install dependencies here with `npm ci`. Copy `.env.example` to `.env.local` only if it does not already exist, and configure `API_URL` for a nondefault backend. See [environment configuration](../README.md#environment-configuration) for variable names and origin policy. Start PostgreSQL and the Nest API first; [authentication setup](../backend/AUTH.md) retains focused checks.
 
-Run `npm run dev` from `frontend/`, then open the frontend on port 3000. Students land on `/dashboard`; the authenticated designated instructor lands on `/instructor`. `/login/success` is now a compatibility redirect, not a separate signed-in product page. The frontend proxies `/api/*` to NestJS.
+Run `npm run dev` from `frontend/`, then open the frontend on port 3000. Students land on `/dashboard`; authenticated instructors land on `/instructor`. `/login/success` is now a compatibility redirect, not a separate signed-in product page. The frontend proxies `/api/*` to NestJS.
 
 ## Commands and source
 

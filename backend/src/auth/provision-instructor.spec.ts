@@ -10,12 +10,22 @@ describe('Instructor account bootstrap', () => {
     helpers.verifyPassword.mockResolvedValue(true);
     client.query.mockResolvedValue({ rows: [] });
   });
-  it('creates only the designated identity, with a generated UUID and password hash inside a transaction', async () => {
+  it('creates the default identity, with a generated UUID and password hash inside a transaction', async () => {
     expect(await provisionInstructor(client, 'test-password', helpers)).toBe('created');
     const insert = client.query.mock.calls.find(([sql]) => sql.startsWith('INSERT'));
     expect(insert[1][0]).toMatch(/^[a-f0-9-]{36}$/);
     expect(insert[1].slice(1)).toEqual(['DECODE Instructor', 'decode.instructor@gmail.com', 'salted-scrypt-hash', 'INSTRUCTOR']);
     expect(client.query.mock.calls.at(-1)[0]).toBe('COMMIT');
+  });
+  it('normalizes an explicitly selected instructor and rejects unusable addresses before writing', async () => {
+    for (const address of [' ', 'invalid', 'a'.repeat(250) + '@example.test']) {
+      await expect(provisionInstructor(client, 'test-password', helpers, address)).rejects.toThrow('INSTRUCTOR_EMAIL');
+    }
+    expect(client.query).not.toHaveBeenCalled();
+    await provisionInstructor(client, 'test-password', helpers, ' Second@Example.Test ');
+    const insert = client.query.mock.calls.find(([sql]) => sql.startsWith('INSERT'));
+    expect(insert[1][2]).toBe('second@example.test');
+    expect(insert[1][4]).toBe('INSTRUCTOR');
   });
   it('is idempotent and preserves an already provisioned identity, password, and sessions', async () => {
     client.query.mockImplementation(async (sql: string) => ({ rows: sql.startsWith('SELECT id,') ? [{ id: 'existing-uuid', email: 'decode.instructor@gmail.com', role: 'INSTRUCTOR', password_hash: 'existing-hash' }] : [] }));

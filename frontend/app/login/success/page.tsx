@@ -1,3 +1,4 @@
+import { apiOrigin } from "../../lib/api-origin";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -13,7 +14,7 @@ async function LoginResult() {
 
   let response: Response;
   try {
-    response = await fetch(`${process.env.API_URL ?? "http://localhost:4000"}/api/auth/me`, {
+    response = await fetch(`${apiOrigin()}/api/auth/me`, {
       headers: { Cookie: `decode_session=${token}` },
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),

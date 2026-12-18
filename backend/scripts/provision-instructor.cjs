@@ -1,10 +1,17 @@
 // Explicit bootstrap only. No credentials are committed or changed on startup.
 const { randomUUID } = require('node:crypto');
-const email = (process.env.INSTRUCTOR_EMAIL || 'decode.instructor@gmail.com').trim().toLowerCase();
-
 class ProvisioningError extends Error {}
 
-async function provisionInstructor(client, password, helpers) {
+function instructorEmail(value = 'decode.instructor@gmail.com') {
+  const email = value.trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new ProvisioningError('Set INSTRUCTOR_EMAIL to a valid email address.');
+  }
+  return email;
+}
+
+async function provisionInstructor(client, password, helpers, address) {
+  const email = instructorEmail(address);
   if (typeof password !== 'string' || password.length < 8 || password.length > 1024) {
     throw new ProvisioningError('Set INSTRUCTOR_BOOTSTRAP_PASSWORD to the instructor password (8–1024 characters).');
   }
@@ -18,7 +25,7 @@ async function provisionInstructor(client, password, helpers) {
     const existing = rows[0];
     if (existing) {
       if (!await helpers.verifyPassword(password, existing.password_hash)) {
-        throw new ProvisioningError('The reserved account already exists with a different password. Its credentials were not overwritten.');
+        throw new ProvisioningError('The selected account already exists with a different password. Its credentials were not overwritten.');
       }
       if (existing.role !== 'INSTRUCTOR' || existing.email !== email) {
         await client.query('UPDATE users SET email = $1, role = $2, updated_at = NOW() WHERE id = $3', [email, 'INSTRUCTOR', existing.id]);
@@ -41,6 +48,7 @@ async function provisionInstructor(client, password, helpers) {
 
 async function main() {
   require('dotenv').config({ quiet: true });
+  const email = instructorEmail(process.env.INSTRUCTOR_EMAIL);
   if (!process.env.DATABASE_URL) throw new ProvisioningError('Configure DATABASE_URL in backend/.env first.');
   const { Client } = require('pg');
   const client = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000, query_timeout: 10000 });
@@ -53,8 +61,8 @@ async function main() {
       return;
     }
     const helpers = require('../dist/auth/password.js');
-    const result = await provisionInstructor(client, process.env.INSTRUCTOR_BOOTSTRAP_PASSWORD, helpers);
-    console.log(`Instructor account ${result}: ${email}. Password and session tokens are not displayed.`);
+    const result = await provisionInstructor(client, process.env.INSTRUCTOR_BOOTSTRAP_PASSWORD, helpers, email);
+    console.log('Instructor account ' + result + '.');
   } finally {
     await client.end();
   }

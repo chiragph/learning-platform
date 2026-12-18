@@ -1,5 +1,23 @@
 // Run after build. All mutations are confined to a fresh, disposable schema.
-require('dotenv').config({ quiet: true });
+// Never inherit the application's (possibly production) database for this test.
+const input = process.env.TEST_DATABASE_URL;
+const target = input && URL.canParse(input) ? new URL(input) : null;
+if (
+  !target ||
+  !['postgres:', 'postgresql:'].includes(target.protocol) ||
+  !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) ||
+  target.search ||
+  target.hash
+) {
+  throw new Error(
+    'Set TEST_DATABASE_URL to an isolated local PostgreSQL database without query parameters.',
+  );
+}
+// Supertest's cookie jar uses plain HTTP. Production Secure cookies are checked separately.
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = target.href;
+process.env.FRONTEND_URL = 'http://localhost:3000';
+process.env.FRONTEND_ORIGINS = '';
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
@@ -11,13 +29,90 @@ const { Test } = require('@nestjs/testing');
 const request = require('supertest');
 const { AppModule } = require('../dist/app.module.js');
 const { PrismaService } = require('../dist/prisma/prisma.service.js');
-const { hashPassword } = require('../dist/auth/password.js');
+const helpers = require('../dist/auth/password.js');
+const { provisionInstructor } = require('../scripts/provision-instructor.cjs');
 const schema = 'workflow_test_' + randomUUID().replaceAll('-', '');
 const pg = new Client({ connectionString: process.env.DATABASE_URL });
-let app, db;
+let app,
+  db,
+  created = false;
+// Exercise the upgrade on pre-existing records, then roll back the fixture so
+// the same schema can also test concurrent initialization from empty tables.
+async function checkLegacyMigration(sql) {
+  const migrate = sql.replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, '');
+  await pg.query('BEGIN');
+  try {
+    const a = randomUUID(),
+      b = randomUUID(),
+      version = randomUUID();
+    await pg.query(
+      `INSERT INTO users (id,name,email,password_hash,role,updated_at)
+      VALUES ($1,'A','a@example.test','unused','INSTRUCTOR',now()),
+             ($2,'B','b@example.test','unused','INSTRUCTOR',now())`,
+      [a, b],
+    );
+    await pg.query(
+      'INSERT INTO learning_courses (id,"ownerId") VALUES (\'legacy\', $1)',
+      [a],
+    );
+    await pg.query('SAVEPOINT orphan');
+    await assert.rejects(pg.query(migrate), /without a workspace/);
+    await pg.query('ROLLBACK TO orphan');
+    const doc = { courses: [{ id: 'legacy', title: 'Saved work' }] };
+    await pg.query(
+      `INSERT INTO instructor_workspaces ("ownerId",revision,document,"updatedAt")
+      VALUES ($1, 9, $2, now())`,
+      [a, doc],
+    );
+    await pg.query('SAVEPOINT ambiguous');
+    await pg.query(
+      `INSERT INTO instructor_workspaces ("ownerId",document,"updatedAt")
+      VALUES ($1, '{}', now())`,
+      [b],
+    );
+    await assert.rejects(pg.query(migrate), /Multiple instructor workspaces/);
+    await pg.query('ROLLBACK TO ambiguous');
+    await pg.query(
+      `INSERT INTO learning_publications (id,"courseId",document)
+      VALUES ($1,'legacy',$2)`,
+      [version, doc],
+    );
+    await pg.query('UPDATE learning_courses SET "liveVersionId" = $1', [
+      version,
+    ]);
+    await pg.query(migrate);
+    const result =
+      await pg.query(`SELECT w."ownerId", w.revision, w.document, c."liveVersionId", p.document AS snapshot
+      FROM instructor_workspaces w JOIN learning_courses c USING ("ownerId")
+      JOIN learning_publications p ON c."liveVersionId" = p.id WHERE w."workspaceKey" = 'shared'`);
+    assert.deepEqual(result.rows, [
+      {
+        ownerId: a,
+        revision: 9,
+        document: doc,
+        liveVersionId: version,
+        snapshot: doc,
+      },
+    ]);
+    await assert.rejects(
+      pg.query(
+        `INSERT INTO instructor_workspaces ("ownerId",document,"updatedAt")
+      VALUES ($1, '{}', now())`,
+        [b],
+      ),
+      { code: '23505' },
+    );
+  } finally {
+    await pg.query('ROLLBACK');
+  }
+  console.log(
+    'PASS: upgrade preserves legacy data and rejects ambiguous or duplicate workspaces.',
+  );
+}
 async function main() {
   await pg.connect();
   await pg.query('CREATE SCHEMA "' + schema + '"');
+  created = true;
   await pg.query('SET search_path TO "' + schema + '"');
   for (const name of fs
     .readdirSync(path.join(__dirname, '../prisma/migrations'))
@@ -28,7 +123,15 @@ async function main() {
       name,
       'migration.sql',
     );
-    if (fs.existsSync(file)) await pg.query(fs.readFileSync(file, 'utf8'));
+    if (!fs.existsSync(file)) continue;
+    // The initial migration explicitly creates public. It is never needed here.
+    const sql = fs
+      .readFileSync(file, 'utf8')
+      .replace('CREATE SCHEMA IF NOT EXISTS "public";', '');
+    if (name === '20261218000000_shared_workspace') {
+      await checkLegacyMigration(sql);
+    }
+    await pg.query(sql);
   }
   db = new PrismaClient({
     adapter: new PrismaPg(
@@ -39,15 +142,18 @@ async function main() {
       { schema },
     ),
   });
-  const password = 'Workflow-test-123!';
-  await db.user.create({
-    data: {
-      name: 'Instructor',
-      email: 'decode.instructor@gmail.com',
-      role: 'INSTRUCTOR',
-      passwordHash: await hashPassword(password),
-    },
-  });
+  const password = randomUUID(),
+    secondPassword = randomUUID();
+  const firstEmail = 'first@example.test',
+    secondEmail = 'second@example.test';
+  assert.equal(
+    await provisionInstructor(pg, password, helpers, firstEmail),
+    'created',
+  );
+  assert.equal(
+    await provisionInstructor(pg, secondPassword, helpers, secondEmail),
+    'created',
+  );
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService)
     .useValue(db)
@@ -62,14 +168,26 @@ async function main() {
       .set('Origin', 'http://localhost:3000')
       .send(body);
     assert.ok([200, 201].includes(r.status), JSON.stringify(r.body));
-    return r.headers['set-cookie'][0].split(';')[0];
+    return r.headers['set-cookie']
+      .map((cookie) => cookie.split(';')[0])
+      .join('; ');
   }
-  const instructor = await auth('login', {
-    email: 'decode.instructor@gmail.com',
-    password,
-  });
+  const [instructor, colleague, laptop] = await Promise.all([
+    auth('login', { email: firstEmail, password }),
+    auth('login', { email: secondEmail, password: secondPassword }),
+    auth('login', { email: firstEmail, password }),
+  ]);
+  await http
+    .post('/api/auth/login')
+    .send({ email: secondEmail, password })
+    .expect(401);
+  assert.equal(
+    await provisionInstructor(pg, password, helpers, firstEmail),
+    'verified',
+  );
   const student = await auth('register', {
     name: 'Student One',
+    role: 'INSTRUCTOR',
     email: 'one@example.com',
     password,
   });
@@ -90,7 +208,35 @@ async function main() {
   await http.get('/api/learning/curriculum').expect(401);
   await api(student, 'get', 'instructor', null, 403);
   await api(instructor, 'get', 'progress', null, 403);
-  let workspace = await api(instructor, 'get', 'instructor');
+  for (const path of ['insights', 'submissions'])
+    await api(student, 'get', 'instructor/' + path, null, 403);
+  for (const path of ['commands', 'import-drafts', 'reviews'])
+    await api(student, 'post', 'instructor/' + path, {}, 403);
+  let [workspace, shared, device, catalog] = await Promise.all([
+    api(instructor, 'get', 'instructor'),
+    api(colleague, 'get', 'instructor'),
+    api(laptop, 'get', 'instructor'),
+    api(student, 'get', 'curriculum'),
+  ]);
+  assert.deepEqual(workspace, shared);
+  assert.deepEqual(workspace, device);
+  assert.equal(workspace.revision, 0);
+  assert.equal(await db.instructorWorkspace.count(), 1);
+  assert.equal(await db.learningCourse.count(), 3);
+  assert.equal(await db.learningPublication.count(), 3);
+  assert.deepEqual(catalog.courses.map((c) => c.id).sort(), [
+    'css',
+    'html',
+    'javascript',
+  ]);
+  await http
+    .post('/api/auth/logout?scope=instructor')
+    .set('Cookie', laptop)
+    .send({})
+    .expect(200);
+  await api(laptop, 'get', 'instructor', null, 401);
+  for (const cookie of [instructor, colleague, student])
+    await http.get('/api/auth/me').set('Cookie', cookie).expect(200);
   await http
     .post('/api/learning/instructor/commands')
     .set('Cookie', instructor)
@@ -151,9 +297,9 @@ async function main() {
     ),
   );
   let revision = workspace.revision;
-  async function command(command) {
+  async function command(command, actor = instructor) {
     const r = await api(
-      instructor,
+      actor,
       'post',
       'instructor/commands',
       { command, expectedRevision: revision },
@@ -177,13 +323,22 @@ async function main() {
       icon: 'code',
     },
   });
+  const loaded = await api(colleague, 'get', 'instructor');
+  assert.equal(loaded.revision, revision);
+  assert.equal(
+    loaded.state.courses.find((c) => c.id === courseId).title,
+    'Integration course',
+  );
   const moduleId = (
-    await command({
-      type: 'module.create',
-      courseId,
-      title: 'First module',
-      description: 'Learn and practice',
-    })
+    await command(
+      {
+        type: 'module.create',
+        courseId,
+        title: 'First module',
+        description: 'Learn and practice',
+      },
+      colleague,
+    )
   ).id;
   const activityId = (
     await command({
@@ -232,7 +387,11 @@ async function main() {
     },
     409,
   );
-  await command({ type: 'course.status', courseId, status: 'published' });
+  await command(
+    { type: 'course.status', courseId, status: 'published' },
+    colleague,
+  );
+  assert.equal((await api(instructor, 'get', 'instructor')).revision, revision);
   const course = (await api(student, 'get', 'curriculum')).courses.find(
     (c) => c.id === courseId,
   );
@@ -289,7 +448,23 @@ async function main() {
     ).completed,
     1,
   );
-  await command({ type: 'course.status', courseId, status: 'draft' });
+  assert.deepEqual(
+    await api(colleague, 'get', 'instructor/insights'),
+    await api(instructor, 'get', 'instructor/insights'),
+  );
+  const independent = await api(
+    other,
+    'post',
+    'quiz-attempts',
+    { ...payload, answers: { q1: 1 } },
+    201,
+  );
+  assert.equal(independent.attempt.percent, 0);
+  assert.equal(await db.learningQuizAttempt.count(), 2);
+  await command(
+    { type: 'course.status', courseId, status: 'draft' },
+    colleague,
+  );
   assert.equal((await api(student, 'get', 'curriculum')).courses.length, 3);
   assert.equal(
     (await api(student, 'get', 'progress')).progress.quizzes[activityId].best,
@@ -300,6 +475,27 @@ async function main() {
     'post',
     'quiz-attempts',
     { ...payload, requestKey: randomUUID() },
+    409,
+  );
+  await command({ type: 'course.status', courseId, status: 'published' });
+  const current = (await api(student, 'get', 'curriculum')).courses.find(
+    (c) => c.id === courseId,
+  );
+  assert.notEqual(current.publicationId, course.publicationId);
+  assert.equal(await db.learningPublication.count({ where: { courseId } }), 2);
+  assert.equal(
+    (await api(student, 'post', 'quiz-attempts', payload, 201)).attempt.percent,
+    100,
+  );
+  await api(
+    student,
+    'put',
+    'progress',
+    {
+      progress: result.progress,
+      expectedRevision: result.revision,
+      publicationIds: { [courseId]: course.publicationId },
+    },
     409,
   );
   const project = original.courses
@@ -325,6 +521,20 @@ async function main() {
   const submissions = await api(instructor, 'get', 'instructor/submissions');
   assert.equal(submissions.records.length, 1);
   const submission = submissions.records[0];
+  assert.deepEqual(
+    await api(colleague, 'get', 'instructor/submissions'),
+    submissions,
+  );
+  assert.match(
+    (
+      await api(
+        colleague,
+        'get',
+        'instructor/submissions/' + submission.id + '/code',
+      )
+    ).html,
+    /Student work/,
+  );
   assert.match(
     (
       await api(
@@ -359,7 +569,19 @@ async function main() {
     '',
   );
   await api(
-    instructor,
+    colleague,
+    'post',
+    'instructor/reviews',
+    {
+      id: submission.id,
+      status: 'reviewed',
+      feedback: 'Stale review',
+      expectedRevision: 1,
+    },
+    409,
+  );
+  await api(
+    colleague,
     'post',
     'instructor/reviews',
     {
@@ -375,6 +597,7 @@ async function main() {
     /navigation/,
   );
   assert.equal((await api(other, 'get', 'submissions')).records.length, 0);
+  await api(other, 'post', 'submissions/resubmit', { id: submission.id }, 409);
   await api(
     student,
     'post',
@@ -386,12 +609,51 @@ async function main() {
     (await api(instructor, 'get', 'instructor/submissions')).records[0].status,
     'pending',
   );
+  await api(
+    instructor,
+    'post',
+    'instructor/reviews',
+    {
+      id: submission.id,
+      status: 'reviewed',
+      feedback: 'Looks good.',
+      expectedRevision: 4,
+    },
+    201,
+  );
+  assert.equal(
+    (await api(student, 'get', 'submissions')).records[0].feedback,
+    'Looks good.',
+  );
+  const race = await Promise.all(
+    [instructor, colleague].map((cookie) =>
+      http
+        .post('/api/learning/instructor/commands')
+        .set('Cookie', cookie)
+        .send({
+          command: { type: 'course.archive', courseId, archived: true },
+          expectedRevision: revision,
+        }),
+    ),
+  );
+  assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+  revision++;
+  assert.equal((await api(colleague, 'get', 'instructor')).revision, revision);
+  assert.equal((await api(other, 'get', 'curriculum')).courses.length, 3);
+  await command(
+    { type: 'course.archive', courseId, archived: false },
+    colleague,
+  );
+  assert.equal((await api(other, 'get', 'curriculum')).courses.length, 4);
+  console.log(
+    'PASS: shared initialization, multi-device login, collaboration, revision conflicts and history.',
+  );
   // One browser cookie jar must carry both accounts, regardless of login order.
   for (const first of ['student', 'instructor']) {
     const browser = request.agent(app.getHttpServer());
     const emails = {
       student: 'one@example.com',
-      instructor: 'decode.instructor@gmail.com',
+      instructor: firstEmail,
     };
     const second = first === 'student' ? 'instructor' : 'student';
     for (const role of [first, second]) {
@@ -457,10 +719,11 @@ main()
   .finally(async () => {
     if (app) await app.close();
     if (db) await db.$disconnect();
-    if (pg._connected) {
+    if (created) {
+      await pg.query('ROLLBACK');
       if (!/^workflow_test_[a-f0-9]{32}$/.test(schema))
         throw new Error('Unsafe test schema');
       await pg.query('DROP SCHEMA "' + schema + '" CASCADE');
-      await pg.end();
     }
+    await pg.end();
   });

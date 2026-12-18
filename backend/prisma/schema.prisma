@@ -11,19 +11,19 @@ datasource db {
 }
 
 model User {
-  id                 String                @id @default(uuid()) @db.Uuid
-  name               String
-  email              String                @unique
-  passwordHash       String                @map("password_hash")
-  role               UserRole              @default(STUDENT)
-  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
-  learningWorkspace  InstructorWorkspace?
-  ownedCourses       LearningCourse[]
-  learningProgress   LearningProgress?
-  quizAttempts       LearningQuizAttempt[]
-  projectSubmissions LearningSubmission[]
-  sessions           Session[]
+  id                   String                @id @default(uuid()) @db.Uuid
+  name                 String
+  email                String                @unique
+  passwordHash         String                @map("password_hash")
+  role                 UserRole              @default(STUDENT)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  initializedWorkspace InstructorWorkspace?
+  createdCourses       LearningCourse[]
+  learningProgress     LearningProgress?
+  quizAttempts         LearningQuizAttempt[]
+  projectSubmissions   LearningSubmission[]
+  sessions             Session[]
 
   @@map("users")
 }
@@ -42,27 +42,29 @@ model Session {
 }
 
 model InstructorWorkspace {
-  ownerId   String   @id @db.Uuid
-  revision  Int      @default(0)
-  document  Json
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  owner     User     @relation(fields: [ownerId], references: [id])
+  // Historical attribution only. All authorized instructors use the same key.
+  initializedById String   @id @map("ownerId") @db.Uuid
+  workspaceKey    String   @unique @default("shared")
+  revision        Int      @default(0)
+  document        Json
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  initializedBy   User     @relation(fields: [initializedById], references: [id])
 
   @@map("instructor_workspaces")
 }
 
 model LearningCourse {
   id                                                                             String                @id
-  ownerId                                                                        String                @db.Uuid
+  createdById                                                                    String                @map("ownerId") @db.Uuid
   liveVersionId                                                                  String?               @unique @db.Uuid
   archived                                                                       Boolean               @default(false)
   liveVersion                                                                    LearningPublication?  @relation("LiveVersion", fields: [liveVersionId], references: [id], onDelete: Restrict)
-  owner                                                                          User                  @relation(fields: [ownerId], references: [id])
+  createdBy                                                                      User                  @relation(fields: [createdById], references: [id])
   learning_publications_learning_courses_liveVersionId_idTolearning_publications LearningPublication?  @relation("learning_courses_liveVersionId_idTolearning_publications", fields: [liveVersionId, id], references: [id, courseId], onDelete: NoAction, onUpdate: NoAction, map: "live_publication_course_scope")
   versions                                                                       LearningPublication[] @relation("CourseVersions")
 
   @@unique([liveVersionId, id])
-  @@index([ownerId])
+  @@index([createdById])
   @@map("learning_courses")
 }
 

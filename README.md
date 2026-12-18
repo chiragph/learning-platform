@@ -1,6 +1,6 @@
 # DECODE
 
-DECODE helps beginners learn HTML, CSS, and JavaScript through structured courses, theory lessons, quizzes, coding labs, and guided projects. Students keep account-backed learning records; a designated instructor authors and publishes curriculum and reviews workshop source submissions.
+DECODE helps beginners learn HTML, CSS, and JavaScript through structured courses, theory lessons, quizzes, coding labs, and guided projects. Students keep account-backed learning records; provisioned instructors share course authoring, publication and workshop submission review.
 
 **Current review:** 27 October 2026, source commit `59614ec`. Start AI coding work with [AGENTS.md](AGENTS.md). See [project status](docs/PROJECT-STATUS.md) for evidence and limits.
 
@@ -61,6 +61,8 @@ Copy examples only when the target local file does not already exist; preserve e
 | `backend/.env` | `PORT` | Backend listener; default is port 4000 |
 | `backend/.env` | `FRONTEND_URL` | Primary allowed frontend origin; default frontend port is 3000 |
 | `backend/.env` | `FRONTEND_ORIGINS` | Optional comma-separated additional exact allowed origins |
+| Explicit instructor provisioning only | `INSTRUCTOR_EMAIL` | Selected instructor account for each run |
+| Backend integration tests | `TEST_DATABASE_URL` | Isolated local PostgreSQL database without URL parameters |
 | Explicit instructor provisioning only | `INSTRUCTOR_BOOTSTRAP_PASSWORD` | Owner-supplied bootstrap secret; remove after use |
 | Runtime | `NODE_ENV` | Production cookie security and origin-policy behavior |
 
@@ -79,7 +81,7 @@ npm run prisma:deploy
 
 `prisma:deploy` applies committed migrations without a shadow database; inspect the target and pending migrations first. It does not reset data. For an intentional schema change in a development database, use `npm run prisma:migrate -- --name describe_change`, inspect the generated SQL, and commit the schema/migration together through review. Stop if Prisma proposes a reset. [Backend migration guidance](docs/BACKEND-GUIDE.md#migrations-and-seeding) covers custom database constraints.
 
-There is no `prisma db seed` configuration. The designated instructor can be provisioned explicitly with `npm run instructor:provision` after the owner supplies the bootstrap variable locally; see [authentication setup](backend/AUTH.md). Instructor workspace access/catalog delivery initializes baseline course snapshots when that account exists. Registration creates ordinary students, with no demo password.
+There is no `prisma db seed` configuration. Each instructor can be provisioned explicitly with `npm run instructor:provision` after the owner supplies the bootstrap variable locally; see [authentication setup](backend/AUTH.md). Instructor workspace access/catalog delivery initializes baseline course snapshots when an instructor exists. Registration creates ordinary students, with no demo password.
 
 ### Development servers
 
@@ -95,7 +97,7 @@ npm run start:dev
 npm run dev
 ```
 
-Visit the frontend on port 3000 (`/register`, `/login`). The frontend proxies `/api/*` to NestJS on port 4000 by default. Students open `/dashboard`; the authenticated designated instructor opens `/instructor`. `/login/success` is a compatibility redirect after session verification.
+Visit the frontend on port 3000 (`/register`, `/login`). The frontend proxies `/api/*` to NestJS on port 4000 by default. Students open `/dashboard`; authenticated instructors open `/instructor`. `/login/success` is a compatibility redirect after session verification.
 
 `GET /api/health` checks API liveness; `GET /api/health/database` checks that Prisma can query `users`. It does not prove all learning migrations are applied: also check migration status. PostgreSQL connects lazily.
 
@@ -122,6 +124,7 @@ Use an approved local test database for mutating integration scripts; never rese
 | [AGENTS.md](AGENTS.md) | Agent entry point, invariants, safety and Git rules |
 | [Project architecture](docs/PROJECT-ARCHITECTURE.md) | System boundaries, session and learning flows |
 | [Frontend guide](docs/FRONTEND-GUIDE.md) | Routes, design system, providers, exact change locations |
+| [Shared workspace rollout](docs/SHARED-WORKSPACE.md) | Migration preflight, hosting, login checks and recovery |
 | [Backend guide](docs/BACKEND-GUIDE.md) | Controllers, all implemented endpoints/contracts, schema and migrations |
 | [Roles and features](docs/ROLES-AND-FEATURES.md) | Implemented, partial, local-only, and deferred capabilities |
 | [Development workflow](docs/DEVELOPMENT-WORKFLOW.md) | Commands, branches, PRs, API handoffs, safe migrations |

@@ -6,6 +6,8 @@ export type AuthUser = {
 };
 
 export async function authRequest<T>(path: string, body?: Record<string, unknown>, scope?: "student" | "instructor"): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 15_000);
   let response: Response;
   try {
     response = await fetch(`/api/auth/${path}${scope ? `?scope=${scope}` : ""}`, {
@@ -14,10 +16,13 @@ export async function authRequest<T>(path: string, body?: Record<string, unknown
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
       cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
+      signal: controller.signal,
     });
   } catch {
+    if (controller.signal.aborted) throw new Error("The server took too long to respond. Please try again.");
     throw new Error("Unable to reach the server. Please try again.");
+  } finally {
+    window.clearTimeout(timer);
   }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {

@@ -1,6 +1,6 @@
 # Local PostgreSQL and Prisma setup
 
-Current schema/API reference: [backend guide](../../docs/BACKEND-GUIDE.md#prisma-models-and-relationships), reviewed 2026-10-27. The active schema contains User/Session plus six learning models; use the three committed migrations, not the historical Stage 5E candidate.
+Current schema/API reference: [backend guide](../../docs/BACKEND-GUIDE.md#prisma-models-and-relationships). The active schema contains User/Session plus six learning models; use the four committed migrations. Review the [shared workspace preflight](../../docs/SHARED-WORKSPACE.md) before upgrading.
 
 Prisma is configured in `backend/`. The `User` model maps to the PostgreSQL
 `users` table and has a UUID ID, name, unique email, password hash, role, and
