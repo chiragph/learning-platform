@@ -13,6 +13,9 @@ function domain() {
     export {courses,allLessons} from './app/lib/student/courses';
     export {quizzes} from './app/lib/student/quizzes';
     export {lessonStarter} from './app/lib/student/lesson-practice';
+    export {findLab, labs, labIds} from './app/lib/student/labs';
+    export {buildInstructorLabPreview} from './app/lib/instructor/lab-preview';
+    export {saveLabCheck} from './app/lib/student/activity-progress';
     export {curriculumCourses,activityLocations,completionStats} from './app/lib/student/curriculum';
     export {completeLesson} from './app/lib/student/progress';
     export {RemoteInstructorRepository} from './app/lib/instructor/remote-repository';
@@ -162,6 +165,33 @@ test("student projection never exposes answers, private lab solutions or review 
   assert.ok(
     Object.values(app.quizzes).every((qs) => qs.every((q) => q.correct === -1)),
   );
+});
+
+test("published labs keep their check IDs without replacing the original task requirements", () => {
+  const app = domain();
+  const state = app.seedInstructorState();
+  const catalog = state.courses.map((course, i) => ({
+    ...app.studentCourse(app.publishCourse(state, course, true)),
+    publicationId: "version-" + i,
+  }));
+  const original = app.labs["html-link"];
+  app.installCatalog(catalog);
+  const code = { html: "<h1>hi</h1>", css: "", javascript: "" };
+  const page = app.authoredLabs.get("html-link");
+  assert.ok(page.checks.some(c => c.type === "student" && c.requirementId === "main"));
+  assert.doesNotThrow(() => app.buildInstructorLabPreview(code, "probe", page));
+  assert.equal(app.labs["html-link"], original);
+  for (const id of app.labIds) {
+    const content = app.authoredLabs.get(id);
+    assert.ok(content, id);
+    assert.doesNotThrow(() => app.buildInstructorLabPreview(content.starter, "probe", content));
+    const results = content.checks.map(c => ({ id: c.id, passed: false }));
+    const progress = app.saveLabCheck(app.emptyProgress(), id, results, new Date().toISOString());
+    assert.equal(progress.labChecks[id].passed, false);
+    assert.deepEqual(structuredClone(progress.labChecks[id].requirements), structuredClone(results));
+  }
+  app.installCatalog([]);
+  assert.equal(app.findLab("html-link"), original);
 });
 
 test("remote editor waits for acknowledgement, keeps failed edits out of saved state and refreshes conflicts", async () => {

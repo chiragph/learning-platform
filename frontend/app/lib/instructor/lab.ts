@@ -1,5 +1,5 @@
 import { challenges } from "../student/challenges";
-import { findLab, labIds, labs } from "../student/labs";
+import { findBuiltInLab, labIds } from "../student/labs";
 import { activityEditorHref, instructorActivityLocation } from "./activity";
 import { isIsoTimestamp } from "./dates";
 import type { InstructorActivity, InstructorState } from "./types";
@@ -39,7 +39,7 @@ export const labEditorHref = (id: string, preview = false) => activityEditorHref
 export function initialLabContent(activity: InstructorActivity): { content: LabContent; source: "student" | "new" | "unsupported" } {
   const reference = activity.reference ?? activity.copiedFrom?.reference;
   const challenge = reference?.kind === "exercise" ? challenges.find(c => c.id === reference.id) : undefined;
-  const lab = challenge && findLab(challenge.id);
+  const lab = challenge && findBuiltInLab(challenge.id);
   if (challenge && lab) return { source: "student", content: {
     title: activity.title, objective: lab.objective, instructions: challenge.instructions, hints: challenge.hint,
     starter: { ...challenge.starter }, solution: challenge.expected, widths: [...lab.widths],
@@ -66,7 +66,7 @@ export function labCheckIssues(check: LabCheck): string[] {
   if (check.type === "attribute" && !/^[a-zA-Z][\w:-]{0,79}$/.test(check.attribute)) issues.push("Enter an attribute name, such as href or aria-label.");
   if (check.type === "style" && !/^[a-z][a-z-]{0,79}$/.test(check.property)) issues.push("Use a CSS property name, such as display or background-color.");
   if (check.type === "click-text" && !validLabSelector(check.target)) issues.push("Enter a supported selector for the element whose text changes.");
-  if (check.type === "student" && !labs[check.labId].requirements.some(r => r.id === check.requirementId)) issues.push("Select an existing DECODE requirement.");
+  if (check.type === "student" && !findBuiltInLab(check.labId)?.requirements.some(r => r.id === check.requirementId)) issues.push("Select an existing DECODE requirement.");
   return issues;
 }
 export function labReadiness(content: LabContent) {

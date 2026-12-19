@@ -18,7 +18,7 @@ import {
   curriculumCourses,
   curricula,
 } from "../student/curriculum";
-import { labs, type LabId } from "../student/labs";
+import { publishedLabs, type LabId } from "../student/labs";
 export type CatalogCourse = PublishedCourse & { publicationId: string };
 export const publishedActivities = new Map<
   string,
@@ -46,6 +46,7 @@ export function installCatalog(catalog: CatalogCourse[]) {
   for (const key of Object.keys(publicationIds)) delete publicationIds[key];
   publishedActivities.clear();
   authoredLabs.clear();
+  publishedLabs.clear();
   theoryBlocks.clear();
   for (const entry of catalog) {
     publicationIds[entry.id] = entry.publicationId;
@@ -130,7 +131,7 @@ export function installCatalog(catalog: CatalogCourse[]) {
               hint: content.hints,
               starter: content.starter,
             });
-            labs[id as LabId] = {
+            publishedLabs.set(id, {
               id: id as LabId,
               objective: content.objective,
               widths: content.widths,
@@ -139,7 +140,7 @@ export function installCatalog(catalog: CatalogCourse[]) {
                 title: c.description,
                 help: content.hints,
               })),
-            };
+            });
           } else {
             const content = a.content as WorkshopContent;
             projects.push({

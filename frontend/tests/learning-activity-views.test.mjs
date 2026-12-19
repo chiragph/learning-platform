@@ -169,6 +169,47 @@ test("lab checks require every viewport, reject stale tokens, invalidate edits, 
   } finally { await target.dispose(); }
 });
 
+test("published page outline checks stay in the editor and reject invalid or failed probes", async () => {
+  window.localStorage.clear(); window.history.replaceState(null, "", "/challenges/html-link");
+  const app = application(), { LabCheckRunner } = app.load("app/components/student/lab-check-runner.tsx");
+  const { initialLabContent } = app.load("app/lib/instructor/lab.ts");
+  const { installCatalog } = app.load("app/lib/learning/catalog.ts");
+  const activity = { id: "exercise:html-link", title: "Build a page outline", type: "lab", reference: { kind: "exercise", id: "html-link" } };
+  activity.content = initialLabContent(activity).content;
+  installCatalog([{ id: "html", title: "HTML", publicationId: "one", modules: [{ id: "start", activities: [activity] }] }]);
+  const lab = app.load("app/lib/student/labs.ts").findLab("html-link");
+  const code = { html: "<h1>hi</h1>", css: "", javascript: "" };
+  const results = [];
+  const target = await mount(app, LabCheckRunner, { lab, code, images: [], onChecked: items => results.push(items) });
+  async function send(frame, fields) {
+    const { token } = JSON.parse(frame.srcdoc.match(/const input = (.*);/)[1]);
+    const data = { channel: "decode-instructor-lab", token, ...fields };
+    await act(() => window.dispatchEvent(new window.MessageEvent("message", { source: frame.contentWindow, data })));
+  }
+  try {
+    await click(target, "Check Solution");
+    const frame = target.container.querySelector("iframe");
+    assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
+    const message = { type: "result", runtimePassed: true, results: lab.requirements.map(({ id }) => ({ id, passed: id.endsWith(":runtime") })) };
+    await send(frame, { ...message, token: "stale" });
+    await send(frame, { ...message, results: [] });
+    assert.equal(results.length, 0);
+    await send(frame, message);
+    assert.equal(results.length, 1);
+    assert.equal(target.container.querySelectorAll('[data-passed="false"]').length, 3);
+    assert.match(target.container.textContent, /Needs work/);
+    await click(target, "Check Solution");
+    await send(target.container.querySelector("iframe"), { type: "error" });
+    assert.match(target.container.textContent, /could not evaluate/);
+    activity.content.checks[0].requirementId = "missing";
+    await click(target, "Check Solution");
+    assert.match(target.container.textContent, /Could not start/);
+    assert.equal(target.container.querySelector("iframe"), null);
+    assert.equal(results.length, 1);
+    assert.deepEqual(target.errors, []);
+  } finally { await target.dispose(); }
+});
+
 test("editing, timeout and unmount cancel lab probes without accepting late results", async () => {
   window.localStorage.clear(); window.history.replaceState(null, "", "/challenges/html-heading");
   const app = application(), { LabCheckRunner } = app.load("app/components/student/lab-check-runner.tsx"), lab = app.load("app/lib/student/labs.ts").labs["html-heading"];

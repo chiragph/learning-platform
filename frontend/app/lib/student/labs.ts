@@ -44,7 +44,15 @@ export const labs: Record<LabId, LabDefinition> = {
     requirement("repeat", "Another click appends another goal", "Each click must add one new item and preserve the existing goals."), runtime,
   ] },
 };
-export function findLab(id: string): LabDefinition | undefined { return Object.hasOwn(labs, id) ? labs[id as LabId] : undefined; }
+// Published checks have their own progress IDs, even when they refer back to
+// a built-in task with the same lab ID. Keep the original requirements intact.
+export const publishedLabs = new Map<string, LabDefinition>();
+export function findBuiltInLab(id: string): LabDefinition | undefined {
+  return Object.hasOwn(labs, id) ? labs[id as LabId] : undefined;
+}
+export function findLab(id: string): LabDefinition | undefined {
+  return publishedLabs.get(id) ?? findBuiltInLab(id);
+}
 export function validLabResults(lab: LabDefinition, value: unknown): value is LabRequirementResult[] {
   return Array.isArray(value) && value.length === lab.requirements.length && lab.requirements.every((requirement, index) => {
     const result = value[index]; return result && typeof result === "object" && result.id === requirement.id && typeof result.passed === "boolean";
