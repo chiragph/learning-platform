@@ -26,6 +26,7 @@ model User {
   sessions             Session[]
   suspendedAt          DateTime? @map("suspended_at") @db.Timestamptz(3)
   rankOptIn            Boolean @default(false)
+  rankDisplayName      String? @map("rank_display_name") @db.VarChar(40)
   receipts             AnnouncementReceipt[]
   events               AdminEvent[]
 

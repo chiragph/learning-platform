@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ConflictException,
   Get,
   Inject,
   Patch,
@@ -12,6 +13,22 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AdminGuard, StudentGuard, type Verified } from './access.js';
 import { standings } from './score.js';
 
+export function sharedName(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value === 'string' && !/[@\p{Cc}\p{Bidi_Control}]/u.test(value)) {
+    const name = value.trim().replace(/\s+/gu, ' ');
+    if (
+      name.length >= 2 &&
+      name.length <= 40 &&
+      /[\p{L}\p{N}\p{S}]/u.test(name)
+    )
+      return name;
+  }
+  throw new BadRequestException(
+    'Choose a profile name with 2–40 characters and no email address.',
+  );
+}
+
 @Controller('community/leaderboard')
 @UseGuards(StudentGuard)
 export class StudentBoard {
@@ -19,13 +36,37 @@ export class StudentBoard {
   @Get() read(@Req() req: Verified) {
     return standings(this.db, req.account.user.id);
   }
-  @Patch() async join(@Req() req: Verified, @Body('joined') joined: unknown) {
-    if (typeof joined !== 'boolean') throw new BadRequestException();
-    await this.db.user.update({
-      where: { id: req.account.user.id },
-      data: { rankOptIn: joined },
-      select: { id: true },
-    });
+  @Patch() async update(
+    @Req() req: Verified,
+    @Body() body: { joined?: unknown; displayName?: unknown },
+  ) {
+    const id = req.account.user.id;
+    const { joined, displayName } = body ?? {};
+    if (typeof joined === 'boolean' && displayName === undefined) {
+      await this.db.user.update({
+        where: { id },
+        data: joined
+          ? { rankOptIn: true }
+          : { rankOptIn: false, rankDisplayName: null },
+        select: { id: true },
+      });
+    } else if (joined === undefined && displayName !== undefined) {
+      const rankDisplayName = sharedName(displayName);
+      if (
+        rankDisplayName &&
+        !(await this.db.communitySettings.findUnique({ where: { id: 1 } }))
+          ?.enabled
+      )
+        throw new ConflictException('Leaderboard is paused.');
+      const updated = await this.db.user.updateMany({
+        where: { id, role: 'STUDENT', rankOptIn: true, suspendedAt: null },
+        data: { rankDisplayName },
+      });
+      if (!updated.count)
+        throw new ConflictException(
+          'Join the leaderboard before sharing a name.',
+        );
+    } else throw new BadRequestException();
     return this.read(req);
   }
 }

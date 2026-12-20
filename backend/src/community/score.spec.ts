@@ -1,8 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { score, type Activity, type Course } from './score.js';
 import { announcement } from './announcements.controller.js';
+import { sharedName } from './board.controller.js';
 
 describe('community rules', () => {
+  it('accepts explicit profile names and rejects contact details or control characters', () => {
+    expect(sharedName(null)).toBeNull();
+    expect(sharedName('   Ada    Lovelace  ')).toBe('Ada Lovelace');
+    expect(sharedName('आर्या')).toBe('आर्या');
+    for (const input of [
+      undefined,
+      {},
+      3,
+      '',
+      ' A ',
+      'X'.repeat(41),
+      'contact@example.test',
+      'A\nB',
+      'A\u202eB',
+    ]) {
+      expect(() => sharedName(input)).toThrow();
+    }
+  });
   it('counts stable activity references once and grants the course bonus only after review', () => {
     const types = ['theory', 'lab', 'quiz', 'workshop'] as const;
     const activities: Activity[] = types.map((type) => ({

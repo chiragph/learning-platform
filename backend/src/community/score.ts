@@ -27,6 +27,7 @@ type Progress = {
 type ScoreRow = {
   id: string;
   rankOptIn: boolean;
+  displayName: string | null;
   updatedAt: Date | null;
   progress: Progress;
   reviewed: string[];
@@ -52,6 +53,7 @@ export function scoreInputs(db: PrismaService, audience: Audience) {
       : Prisma.sql`NULL`;
   return db.$queryRaw<ScoreRow[]>`
     SELECT u.id,u."rankOptIn",p."updatedAt",
+      ${audience.kind === 'board' ? Prisma.sql`CASE WHEN u."rankOptIn" THEN u.rank_display_name END` : Prisma.sql`NULL`} AS "displayName",
       jsonb_build_object(
         'lessons',fields."lessons",
         'projects',fields."projects",
@@ -123,7 +125,20 @@ export async function standings(db: PrismaService, userId?: string) {
   const enabled = !!(
     await db.communitySettings.findUnique({ where: { id: 1 } })
   )?.enabled;
-  if (!enabled && userId) return { enabled, entries: [], me: null, total: 0 };
+  if (!enabled && userId) {
+    // Students can still withdraw consent while the board is paused.
+    const member = await db.user.findFirst({
+      where: { id: userId, rankOptIn: true },
+      select: { rankDisplayName: true },
+    });
+    return {
+      enabled,
+      entries: [],
+      me: null,
+      total: 0,
+      membership: member ? { displayName: member.rankDisplayName } : null,
+    };
+  }
   const [records, users] = await Promise.all([
     db.learningCourse.findMany({
       where: { archived: false, liveVersionId: { not: null } },
@@ -141,6 +156,7 @@ export async function standings(db: PrismaService, userId?: string) {
       createHash('sha256').update(u.id).digest('hex').slice(0, 8).toUpperCase();
     return {
       alias,
+      displayName: u.displayName,
       xp,
       finished,
       mine: u.id === userId,

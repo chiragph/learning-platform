@@ -154,6 +154,15 @@
   object-fit: contain;
   border-radius: 10px;
 }
+.community .cm-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+.community .cm-card bdi,
+.community .cm-card p:has(bdi),
+.community .cm-podium span,
+.community td bdi {
+  overflow-wrap: anywhere;
+}
 .community .cm-podium li {
   gap: 6px;
 }
@@ -218,6 +227,11 @@ dialog.cm-dialog::backdrop {
   }
   .community .cm-podium strong {
     font-size: 18px;
+  }
+  .community .cm-podium strong,
+  .community .cm-podium b {
+    flex: none;
+    white-space: nowrap;
   }
   .community .cm-podium {
     grid-template-columns: 1fr;

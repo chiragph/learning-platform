@@ -197,6 +197,8 @@ module.exports = async function communityChecks({
   const before = (await get(first, board).expect(200)).body;
   assert.equal(before.me.xp, 10);
   assert.equal(before.total, 0);
+  await patch(first, board, { displayName: 'Asha' }).expect(409);
+  await patch(first, board, { joined: true, displayName: 'Asha' }).expect(400);
   const joined = (
     await patch(first, board, { joined: true, xp: 9999 }).expect(200)
   ).body;
@@ -210,9 +212,49 @@ module.exports = async function communityChecks({
   assert.equal(adminBoard.total, 1);
   assert.equal(adminBoard.entries[0].alias, joined.me.alias);
   assert.equal(adminBoard.me, null);
+  assert.equal(adminBoard.entries[0].displayName, null);
+  assert.equal(joined.me.displayName, null);
+  await patch(first, board, { displayName: login.email }).expect(400);
+  const shared = (
+    await patch(first, board, { displayName: '  Asha   Dev  ' }).expect(200)
+  ).body;
+  assert.equal(shared.me.displayName, 'Asha Dev');
+  assert.equal(shared.entries[0].displayName, 'Asha Dev');
+  assert.equal(shared.me.xp, joined.me.xp);
+  assert.equal(shared.me.rank, joined.me.rank);
+  const observer = await auth('register', {
+    name: 'Observer',
+    email: 'observer@example.test',
+    password,
+  });
+  for (const [cookie, path] of [
+    [observer, board],
+    [admin, 'admin/leaderboard'],
+  ]) {
+    const result = (await get(cookie, path).expect(200)).body;
+    assert.equal(result.entries[0].displayName, 'Asha Dev');
+    assert.equal(result.entries[0].alias, joined.me.alias);
+    assert.ok(
+      !JSON.stringify(result).includes(reader.email) &&
+        !JSON.stringify(result).includes(reader.id),
+    );
+  }
+  await patch(first, board, { displayName: 'Asha D' }).expect(200);
+  await patch(admin, 'admin/leaderboard', { enabled: false }).expect(200);
+  const paused = (await get(first, board)).body;
+  assert.equal(paused.membership.displayName, 'Asha D');
+  assert.equal((await get(observer, board)).body.membership, null);
+  await patch(first, board, { displayName: null }).expect(200);
+  await patch(admin, 'admin/leaderboard', { enabled: true }).expect(200);
+  assert.equal((await get(observer, board)).body.entries[0].displayName, null);
+  await patch(first, board, { displayName: 'Asha' }).expect(200);
   await patch(first, board, { joined: false }).expect(200);
   assert.equal((await get(admin, 'admin/leaderboard')).body.total, 0);
   await patch(first, board, { joined: true }).expect(200);
+  assert.equal(
+    (await get(admin, 'admin/leaderboard')).body.entries[0].displayName,
+    null,
+  );
   const coursePath = 'admin/courses/' + course.id + '/archive';
   for (const archived of [true, false]) {
     await patch(admin, coursePath, { archived, reason: 'Test course' }).expect(

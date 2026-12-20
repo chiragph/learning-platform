@@ -17,6 +17,10 @@ Admin GET and POST use `/api/admin/announcements`. PATCH by ID requires the curr
 
 ## Leaderboard
 
+Students join with an alias. After joining, **Share profile name** copies the displayed name from the current browser to both student and admin rankings. Existing members stay anonymous unless they opt in. Profile edits stay local until the student selects **Update shared name**. **Use alias** clears the shared copy, including while rankings are paused. Leaving also clears the copy. Account names and email addresses are never used as automatic leaderboard labels.
+
+The name-sharing update requires the additive `20261220204500_leaderboard_display_name` migration before deploying this backend. It adds a nullable `users.rank_display_name` column without backfilling names. PATCH `/api/community/leaderboard` accepts a separate `{ displayName: string | null }` change for the signed-in participant. Both leaderboard responses use the optional `displayName` for display and retain `alias` for stable ordering and fallback.
+
 At `/admin/leaderboard`, enable or disable student access. Default is disabled. Students at `/leaderboard` can view personal XP and opt into sharing their generated alias, completed course count, rank and XP. GET and PATCH use `/api/admin/leaderboard` (enabled) and `/api/community/leaderboard` (joined). The top 50 opted-in, active students with positive XP appear. Equal scores share rank.
 
 Scores derive from current live courses. Each stable reference earns points once. Lessons earn 10, quizzes with a server-graded best of 70–99% earn 20 and 100% earns 30, completed labs with passing browser evidence earn 30, and completed workshops with a reviewed submission earn 50. Completing all qualifying activities adds 100 per course. Changes to publication or review state can change scores. Lesson and lab evidence is self-reported, so these rankings are for motivation only.
