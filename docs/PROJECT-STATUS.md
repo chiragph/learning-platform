@@ -1,5 +1,9 @@
 # Current project status
 
+## Admin, announcements and leaderboard
+
+See [the feature branch guide](COMMUNITY.md) for current roles, API, database, testing and release scope. This supersedes the October admin preview notes. The changes are local and require an approved migration and rollout.
+
 ## Shared instructor workspace update
 
 The December 2026 implementation supersedes the October single-account description. Provisioned instructors share one revisioned workspace, all courses, reviews and insights. Device sessions remain independent. See the [migration and release guide](SHARED-WORKSPACE.md). Production deployment and account verification remain outstanding.

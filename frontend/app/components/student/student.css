@@ -140,6 +140,6 @@
     .student-main { padding:24px 16px 40px; } .student-grid,.student-grid.two { grid-template-columns:1fr; } .student-card { padding:20px; }
     .student-profile-menu>div { position:fixed; right:16px; top:60px; width:min(260px,calc(100vw - 32px)); }
   }
-  @media(max-width:360px) { .student-header { gap:8px; padding:0 12px; } .student-header .decode-wordmark { width:110px; } .student-header-actions { gap:6px; } }
+  @media(max-width:380px) { .student-header { gap:8px; padding:0 12px; } .student-header .decode-wordmark { width:clamp(88px, calc(100vw - 228px), 110px); } .student-header-actions { gap:6px; } }
   @media(prefers-reduced-motion:reduce) { .student-app *, .student-app *::before { transition:none!important; animation:none!important; } }
 }

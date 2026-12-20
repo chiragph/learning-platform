@@ -62,7 +62,7 @@ export class AuthController {
     response.cookie(cookieName, result.token, options);
     response.cookie(
       roleSessionCookies[
-        result.user.role === 'INSTRUCTOR' ? 'instructor' : 'student'
+        result.user.role === 'ADMIN' ? 'admin' : result.user.role === 'INSTRUCTOR' ? 'instructor' : 'student'
       ],
       result.token,
       options,
@@ -113,7 +113,7 @@ export class AuthController {
       try {
         const { user } = await this.auth.me(token);
         const actualScope =
-          user.role === 'INSTRUCTOR' ? 'instructor' : 'student';
+          user.role === 'ADMIN' ? 'admin' : user.role === 'INSTRUCTOR' ? 'instructor' : 'student';
         if (actualScope !== scope) token = undefined;
       } catch (error) {
         if (!(error instanceof UnauthorizedException)) throw error;

@@ -132,11 +132,12 @@ export class AuthService {
     return this.database(async () => {
       const record = await this.prisma.user.findUnique({ where: { email } });
       const matches = await verifyPassword(password, record?.passwordHash);
-      if (!record || !matches) throw invalidCredentials();
+      if (!record || record.suspendedAt || !matches) throw invalidCredentials();
       const session = newSession(remember);
       await this.prisma.session.create({
         data: {
           userId: record.id,
+          adminLogin: record.role === 'ADMIN',
           tokenHash: session.tokenHash,
           expiresAt: session.expiresAt,
         },
@@ -152,18 +153,26 @@ export class AuthService {
   }
 
   async me(token?: string) {
+    const { user } = await this.session(token);
+    return { user };
+  }
+
+  async session(token?: string) {
     if (!token) throw new UnauthorizedException('Please sign in.');
     return this.database(async () => {
       const session = await this.prisma.session.findUnique({
         where: { tokenHash: tokenHash(token) },
-        include: { user: { select: publicUser } },
+        include: { user: { select: { ...publicUser, suspendedAt: true } } },
       });
-      if (!session || session.expiresAt.getTime() <= Date.now()) {
+      if (!session || session.user.suspendedAt ||
+          (session.user.role === 'ADMIN') !== Boolean(session.adminLogin) ||
+          session.expiresAt.getTime() <= Date.now()) {
         throw new UnauthorizedException(
           'Your session has expired. Please sign in again.',
         );
       }
-      return { user: publicAccount(session.user) };
+      const { id, name, email, role } = session.user;
+      return { user: publicAccount({ id, name, email, role }), sessionId: session.id, createdAt: session.createdAt };
     });
   }
 

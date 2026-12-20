@@ -1,5 +1,7 @@
 # Roles and features
 
+> December 2026 feature branch update. [Admin and student community features](COMMUNITY.md) documents the current access rules, routes, API contracts, new migration and local checks. It supersedes earlier admin preview and role descriptions below.
+
 Reviewed **2026-10-27**, source commit `59614ec`. [Agent entry](../AGENTS.md) · [Architecture](PROJECT-ARCHITECTURE.md) · [Frontend locations](FRONTEND-GUIDE.md) · [Current status](PROJECT-STATUS.md)
 
 ## Status terminology
@@ -7,7 +9,7 @@ Reviewed **2026-10-27**, source commit `59614ec`. [Agent entry](../AGENTS.md) ·
 - **Implemented:** an actual UI/domain/API path exists for the stated scope, with source and relevant automated coverage. This does not certify production deployment or real-browser QA.
 - **Partial:** a working path exists, but named parts are missing or have known limitations.
 - **Browser-only:** implemented through local browser state; not an account-backed backend feature.
-- **Branch frontend:** UI exists on `feature/admin-dashboard`, outside this checkout, awaiting backend integration.
+- **Feature branch** means local code awaiting an approved release.
 - **Planned:** no active implementation of the stated capability.
 
 Role enum values alone do not establish access. Current registration is Student-only; Instructor access requires a verified session and stored `INSTRUCTOR` role; stored ADMIN currently maps to public Student. See [authentication](BACKEND-GUIDE.md#authentication-cookies-and-authorization).
@@ -56,30 +58,8 @@ The active workspace is shared by all authenticated instructors. Public registra
 
 ## Admin
 
-**The Admin Dashboard frontend exists on `feature/admin-dashboard` and has not merged into local `main`. Its files do not exist in this working tree. Admin backend integration remains pending.** Read-only Git metadata/tree/report inspection verified this; no branch was switched or merged.
+Stored administrators sign in at `/login` and use `/admin`. They manage scheduled text and image announcements, enable the student leaderboard, review analytics and activity, suspend or reactivate non-admin accounts, and archive or restore courses. These actions use authenticated backend endpoints. No public role selection or course reassignment is available.
 
-The following behavior is documented in branch reports and visible in its file inventory. It is a frontend integration target, not an operational admin service.
+## Student community
 
-| Capability / branch route | Status | Frontend scope described by branch report | Backend dependency |
-| --- | --- | --- | --- |
-| Overview `/admin` | Branch frontend | KPI cards, period filter, registration/activity charts and accessible tables, course distribution, recent events | Platform overview aggregates and trustworthy history |
-| Users `/admin/users` | Branch frontend | Search/filter/sort/paging/details and capability-gated suspension/reactivation confirmation | Secure users API, persisted status/session revocation, audit transactions and self/last-admin protection |
-| Instructors `/admin/instructors` | Branch frontend | Search/filter/paging/details, assigned courses and publication summaries; provisioning is unavailable | General instructor queries, ownership/assignment decisions and provisioning policy |
-| Courses `/admin/courses` | Branch frontend | Search/filter/paging, curriculum inspection and confirmed archive/restore actions | Admin-scoped course reads/moderation synchronized with Instructor state and audit |
-| Analytics `/admin/analytics` | Branch frontend | Period/course/instructor filters and report displays; missing data represented as unavailable | Valid metric definitions, denominators, history and aggregated APIs |
-| Activity logs `/admin/activity` | Branch frontend | Event search/type/date filters/pagination and actor/target display | Durable authoritative audit events; none exists in active schema |
-| Settings `/admin/settings` | Branch frontend; local theme supported | Light/dark preference, account display, capability-gated name update and read-only safe platform settings | Admin account/config APIs; no arbitrary environment/settings write contract |
-| Profile `/admin/profile` | Branch frontend | Verified ADMIN identity/initials, theme, settings link and sign-out controls | Real ADMIN session/provisioning/scope/logout support |
-
-Current backend rejects `scope=admin`, maps stored ADMIN to Student, and has no admin controllers, account suspension field, audit table or platform reporting layer. Do not create a pretend Admin session by changing browser state, granting public role input, or reusing restricted Student/Instructor endpoints.
-
-Branch-only references (use Git, not local file links):
-
-```powershell
-git show feature/admin-dashboard:docs/admin-dashboard-implementation.md
-git show feature/admin-dashboard:docs/admin-backend-requirements.md
-git show feature/admin-dashboard:docs/admin-instant-navigation-fix.md
-git ls-tree -r --name-only feature/admin-dashboard frontend/app/admin frontend/app/lib/admin
-```
-
-The report records 314 branch frontend tests and prior production checks, with real browser/live admin integration incomplete. These were not rerun on that branch during this review; the checked-out frontend has 280 tests. See [test evidence](PROJECT-STATUS.md#testing-status) and [future priorities](PROJECT-STATUS.md#future-development-priorities).
+Students see eligible announcements at sign-in and can read active messages from the bell. At `/leaderboard` students choose whether to share a generated alias and scores. See [community controls and scoring](COMMUNITY.md).

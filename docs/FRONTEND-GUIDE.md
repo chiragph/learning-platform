@@ -1,5 +1,7 @@
 # Frontend guide
 
+> December 2026 feature branch update. [Admin and student community features](COMMUNITY.md) documents the current access rules, routes, API contracts, new migration and local checks. It supersedes earlier admin preview and role descriptions below.
+
 Reviewed **2026-10-27**, source commit `59614ec`. [Agent entry](../AGENTS.md) · [Architecture](PROJECT-ARCHITECTURE.md) · [Backend contracts](BACKEND-GUIDE.md) · [Feature status](ROLES-AND-FEATURES.md)
 
 All paths below are relative to the repository root unless stated otherwise. `@/*` resolves within `frontend/` through `frontend/tsconfig.json`. Before writing frontend code, follow [frontend/AGENTS.md](../frontend/AGENTS.md) and inspect relevant installed Next documentation. The installed version enables Cache Components, partial prefetching, and experimental agent feedback in `frontend/next.config.ts`.

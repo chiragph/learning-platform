@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Wordmark } from "../landing/wordmark";
+import { AnnouncementInbox } from "../community/announcement-inbox";
 import { ThemeToggle } from "../theme-toggle";
 import { LogoutButton, useStudent } from "./student-provider";
 import { ProgressProvider } from "./progress-provider";
@@ -23,6 +24,7 @@ const groups: { label: string; items: { href: string; label: string; icon: Stude
   ] },
   { label: "Account", items: [
     { href: "/progress", label: "My Progress", icon: "progress" },
+    { href: "/leaderboard", label: "Leaderboard", icon: "ranking" },
     { href: "/profile", label: "Profile", icon: "profile" },
   ] },
 ];
@@ -92,6 +94,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
       <Link href="/dashboard" className="student-brand" aria-label="DECODE dashboard"><Wordmark /></Link>
       <div className="student-breadcrumb"><span>Workspace</span><StudentIcon name="chevron" /><span>{active?.label ?? "Learning"}</span></div>
       <div className="student-header-actions">
+        <AnnouncementInbox />
         <ThemeToggle />
         <details ref={profile} className="student-profile-menu">
           <summary aria-label={`Open profile menu for ${student.label}`}>

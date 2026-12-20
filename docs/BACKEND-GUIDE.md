@@ -1,5 +1,7 @@
 # Backend guide
 
+> December 2026 feature branch update. [Admin and student community features](COMMUNITY.md) documents the current access rules, routes, API contracts, new migration and local checks. It supersedes earlier admin preview and role descriptions below.
+
 Reviewed **2026-10-27**, source commit `59614ec`. [Agent entry](../AGENTS.md) · [Architecture](PROJECT-ARCHITECTURE.md) · [Frontend adapters](FRONTEND-GUIDE.md) · [Development workflow](DEVELOPMENT-WORKFLOW.md) · [Status](PROJECT-STATUS.md)
 
 Paths are repository-relative. This guide inventories **implemented** controllers/services/schema. It does not turn the Stage 5E proposal or Admin branch requirements into available APIs.

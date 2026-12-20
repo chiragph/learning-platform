@@ -10,7 +10,7 @@ export function isInstructorEmail(email: string) {
 export function publicAccount<T extends { email: string; role: string }>(user: T) {
   return {
     ...user,
-    role: user.role === 'INSTRUCTOR'
+    role: user.role === 'ADMIN' ? 'ADMIN' as const : user.role === 'INSTRUCTOR'
       ? 'INSTRUCTOR' as const
       : 'STUDENT' as const,
   };

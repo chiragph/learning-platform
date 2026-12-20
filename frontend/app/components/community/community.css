@@ -1,0 +1,225 @@
+.community {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  color: var(--foreground);
+  width: 100%;
+  max-width: 980px;
+  margin-inline: auto;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: 15px;
+}
+.community :is(h1, h2, h3, p, ol, fieldset) {
+  margin: 0;
+}
+.community h1 {
+  font-size: clamp(26px, 4vw, 36px);
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+.community h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.community h3 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.community p,
+.community small {
+  color: var(--secondary);
+}
+.community small {
+  font-size: 13px;
+}
+.community [role="alert"] {
+  color: var(--error);
+}
+.community .cm-message {
+  white-space: pre-wrap;
+  color: var(--foreground);
+}
+.community button,
+.community summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.community button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  border-radius: 10px;
+  padding: 10px 16px;
+  min-height: 44px;
+}
+.community button:hover {
+  background: var(--muted-surface);
+}
+.community .primary {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: transparent;
+}
+.community .primary:hover {
+  background: var(--action-hover);
+}
+.community button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.community :is(button, input, textarea, summary):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.community .cm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.community .cm-card,
+.community fieldset,
+.community label,
+.community .cm-preview {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.community .cm-card {
+  padding: clamp(16px, 3vw, 26px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+.community .cm-card > button,
+.community fieldset > button {
+  justify-self: start;
+}
+.community details.cm-card {
+  display: block;
+}
+.community details p {
+  margin-top: 12px;
+}
+.community fieldset {
+  border: none;
+  padding: 0;
+}
+.community label {
+  font-size: 14px;
+  font-weight: 550;
+  gap: 6px;
+}
+.community input,
+.community textarea {
+  background: var(--background);
+  color: var(--foreground);
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 16px;
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+  resize: vertical;
+}
+.community input::file-selector-button {
+  color: var(--action);
+  margin-right: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.community .cm-grid,
+.community .cm-podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.community .cm-preview {
+  background: var(--muted-surface);
+  padding: 18px;
+  border-radius: 12px;
+}
+.community .cm-image {
+  max-width: 100%;
+  max-height: 42dvh;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.community .cm-podium li {
+  gap: 6px;
+}
+.community .cm-podium strong {
+  color: var(--action);
+  font-size: 24px;
+}
+.community .cm-podium li:first-child {
+  background: var(--js-wash);
+}
+.community .cm-summary,
+.community .cm-mine {
+  background: var(--css-wash);
+}
+.community table {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--surface);
+  font-size: clamp(12px, 2vw, 15px);
+  font-variant-numeric: tabular-nums;
+}
+.community th,
+.community td {
+  padding: 14px clamp(4px, 1.4vw, 16px);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.community td:last-child,
+.community th:last-child {
+  text-align: right;
+  font-weight: 650;
+}
+dialog.community.cm-dialog {
+  display: none;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-height: 86dvh;
+  width: min(560px, 94vw);
+  background: var(--background);
+  color: var(--foreground);
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  white-space: normal;
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+dialog.community.cm-dialog[open] {
+  display: grid;
+}
+dialog.cm-dialog::backdrop {
+  background: rgb(10 16 25/0.58);
+}
+@media (max-width: 480px) {
+  .community .cm-podium li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    padding: 12px;
+  }
+  .community .cm-podium strong {
+    font-size: 18px;
+  }
+  .community .cm-podium {
+    grid-template-columns: 1fr;
+  }
+}

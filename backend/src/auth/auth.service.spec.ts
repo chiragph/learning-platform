@@ -98,17 +98,28 @@ describe('Database authentication', () => {
     expect(prisma.session.create).not.toHaveBeenCalled();
   });
 
-  it('treats accounts with a stored ADMIN role as students on login and session refresh', async () => {
+  it('requires a fresh admin login after a role change', async () => {
+    for (const [role,adminLogin] of [['ADMIN',false],['STUDENT',true],['INSTRUCTOR',true]]) {
+      prisma.session.findUnique.mockResolvedValue({
+        user: { ...user, role }, adminLogin,
+        expiresAt:new Date(Date.now()+60000),
+      });
+      await expect(service.me('a'.repeat(64))).rejects.toMatchObject({status:401});
+    }
+  });
+
+  it('preserves explicitly authenticated ADMIN accounts on login and session refresh', async () => {
   const role = 'ADMIN';
 
   prisma.user.findUnique.mockResolvedValue({ ...user, role, passwordHash });
-  expect((await service.login({ email: user.email, password })).user.role).toBe('STUDENT');
+  expect((await service.login({ email: user.email, password })).user.role).toBe('ADMIN');
 
   prisma.session.findUnique.mockResolvedValue({
+    adminLogin: true,
     user: { ...user, role },
     expiresAt: new Date(Date.now() + 60000),
   });
-  expect((await service.me('a'.repeat(64))).user.role).toBe('STUDENT');
+  expect((await service.me('a'.repeat(64))).user.role).toBe('ADMIN');
 });
 
 it('preserves an explicitly assigned INSTRUCTOR role on login and session refresh', async () => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent } from "react";
 import { Icon } from "../landing/landing-icon";
 import { validateAuth, type AuthErrors, type AuthMode, type AuthValues, type FieldName } from "./validation";
 import { AnimatedOwl, type AnimatedOwlHandle } from "./animated-owl";
@@ -28,6 +28,16 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const [remember, setRemember] = useState(false);
+  const [adminRedirect, setAdminRedirect] = useState(false);
+
+  useEffect(() => {
+    if (!adminRedirect) return;
+    // A prefetched anonymous route can interrupt navigation after the cookie changes.
+    const timer = window.setTimeout(() => {
+      if (window.location.pathname === "/login") window.location.replace("/admin");
+    }, 1_500);
+    return () => window.clearTimeout(timer);
+  }, [adminRedirect]);
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== "touch") owl.current?.followPointer(event.clientX, event.clientY);
@@ -60,7 +70,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       setValues({ name: "", email: "", password: "", confirmPassword: "" });
       setNotice(register ? "Account created successfully." : "Signed in successfully.");
       announceAuthChange();
-      router.replace(accountHome(user));
+      const destination = accountHome(user);
+      if (destination === "/admin") setAdminRedirect(true);
+      router.replace(destination);
       router.refresh();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Unable to sign in. Please try again.");

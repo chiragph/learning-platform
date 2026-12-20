@@ -24,12 +24,18 @@ model User {
   quizAttempts         LearningQuizAttempt[]
   projectSubmissions   LearningSubmission[]
   sessions             Session[]
+  suspendedAt          DateTime? @map("suspended_at") @db.Timestamptz(3)
+  rankOptIn            Boolean @default(false)
+  receipts             AnnouncementReceipt[]
+  events               AdminEvent[]
 
   @@map("users")
 }
 
 model Session {
   id        String   @id @default(uuid()) @db.Uuid
+  adminLogin Boolean @default(false)
+  announcementsChecked Boolean @default(false)
   tokenHash String   @unique @map("token_hash")
   userId    String   @map("user_id") @db.Uuid
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
@@ -134,6 +140,52 @@ model LearningSubmission {
   @@index([studentId, referenceId])
   @@index([courseId, status])
   @@map("learning_submissions")
+}
+
+model Announcement {
+  id String @id @default(uuid()) @db.Uuid
+  title String
+  body String
+  image String?
+  alt String
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime? @db.Timestamptz(3)
+  maxViews Int?
+  archived Boolean @default(false)
+  revision Int @default(1)
+  receipts AnnouncementReceipt[]
+
+  @@index([archived, startsAt])
+}
+
+model AnnouncementReceipt {
+  announcementId String @db.Uuid
+  userId String @db.Uuid
+  views Int @default(0)
+  acknowledged Boolean @default(false)
+  announcement Announcement @relation(fields: [announcementId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([announcementId,userId])
+}
+
+model CommunitySettings {
+  id Int @id @default(1)
+  enabled Boolean @default(false)
+}
+
+model AdminEvent {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @db.Uuid
+  actor User @relation(fields: [actorId], references: [id])
+  type String
+  targetId String
+  kind String
+  label String
+  description String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
 }
 
 enum UserRole {

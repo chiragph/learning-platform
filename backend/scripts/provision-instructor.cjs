@@ -27,6 +27,7 @@ async function provisionInstructor(client, password, helpers, address) {
       if (!await helpers.verifyPassword(password, existing.password_hash)) {
         throw new ProvisioningError('The selected account already exists with a different password. Its credentials were not overwritten.');
       }
+      if (existing.role === 'ADMIN') throw new Error('An admin account cannot be converted.');
       if (existing.role !== 'INSTRUCTOR' || existing.email !== email) {
         await client.query('UPDATE users SET email = $1, role = $2, updated_at = NOW() WHERE id = $3', [email, 'INSTRUCTOR', existing.id]);
         await client.query('DELETE FROM sessions WHERE user_id = $1', [existing.id]);

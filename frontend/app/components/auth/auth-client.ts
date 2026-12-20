@@ -5,7 +5,7 @@ export type AuthUser = {
   role: "STUDENT" | "INSTRUCTOR" | "ADMIN";
 };
 
-export async function authRequest<T>(path: string, body?: Record<string, unknown>, scope?: "student" | "instructor"): Promise<T> {
+export async function authRequest<T>(path: string, body?: Record<string, unknown>, scope?: "student" | "instructor" | "admin"): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 15_000);
   let response: Response;

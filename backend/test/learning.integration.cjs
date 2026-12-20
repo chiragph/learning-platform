@@ -137,11 +137,14 @@ async function main() {
     adapter: new PrismaPg(
       {
         connectionString: process.env.DATABASE_URL,
-        options: '-c timezone=UTC',
+        // Raw reporting queries and Prisma models must resolve to the same test schema.
+        options: '-c timezone=UTC -c search_path=' + schema,
       },
       { schema },
     ),
   });
+  const [scope] = await db.$queryRaw`SELECT current_schema() AS name`;
+  assert.equal(scope.name, schema);
   const password = randomUUID(),
     secondPassword = randomUUID();
   const firstEmail = 'first@example.test',
@@ -704,6 +707,7 @@ async function main() {
     await browser.get('/api/auth/me?scope=student').expect(401);
     await browser.get('/api/auth/me?scope=instructor').expect(401);
   }
+  await require('./community.integration.cjs')({db,http,auth,instructor});
   console.log(
     'PASS: concurrent instructor/student cookie jar, both login orders, scoped APIs and isolated logout.',
   );

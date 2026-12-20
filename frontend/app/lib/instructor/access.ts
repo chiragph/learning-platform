@@ -9,5 +9,5 @@ export function instructorAccessAllowed(
 }
 
 export function accountHome(user: Pick<AuthUser, "email" | "role">) {
-  return instructorAccessAllowed(user) ? "/instructor" : "/dashboard";
+  return user.role === "ADMIN" ? "/admin" : instructorAccessAllowed(user) ? "/instructor" : "/dashboard";
 }

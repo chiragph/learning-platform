@@ -1,5 +1,7 @@
 # Development workflow
 
+> December 2026 feature branch update. [Admin and student community features](COMMUNITY.md) documents the current access rules, routes, API contracts, new migration and local checks. It supersedes earlier admin preview and role descriptions below.
+
 Reviewed **2026-10-27**, source commit `59614ec`. [Agent rules](../AGENTS.md) · [Setup](../README.md#local-setup) · [Frontend](FRONTEND-GUIDE.md) · [Backend](BACKEND-GUIDE.md) · [Status](PROJECT-STATUS.md)
 
 ## Branches and collaboration

@@ -1,9 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Request } from 'express';
 
-export type SessionScope = 'student' | 'instructor';
+export type SessionScope = 'student' | 'instructor' | 'admin';
 export const legacySessionCookie = 'decode_session';
 export const roleSessionCookies = {
+  admin: 'decode_admin_session',
   student: 'decode_student_session',
   instructor: 'decode_instructor_session',
 } as const;
@@ -11,7 +12,7 @@ export const roleSessionCookies = {
 export function sessionScope(request: Request): SessionScope | undefined {
   const scope = request.query.scope;
   if (scope === undefined) return undefined;
-  if (scope !== 'student' && scope !== 'instructor') {
+  if (scope !== 'student' && scope !== 'instructor' && scope !== 'admin') {
     throw new BadRequestException('Choose a valid session scope.');
   }
   return scope;

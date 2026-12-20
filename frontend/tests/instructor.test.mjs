@@ -164,7 +164,7 @@ test("instructor access requires an authenticated instructor role in every envir
       { ...instructor, role: "ADMIN" },
     ]) {
       assert.equal(instructorAccessAllowed(account), false);
-      if (account) assert.equal(accountHome(account), "/dashboard");
+      if (account) assert.equal(accountHome(account), account.role === "ADMIN" ? "/admin" : "/dashboard");
     }
   }
 });

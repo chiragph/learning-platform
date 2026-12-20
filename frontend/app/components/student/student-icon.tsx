@@ -2,6 +2,7 @@ import type { SVGProps } from "react";
 import type { Subject } from "@/app/lib/student/types";
 
 const paths = {
+  ranking: "M8 20V4h8v16M8 10H3v10h18v-7h-5",
   dashboard: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   courses: "M3 5c3-1 6-1 9 1 3-2 6-2 9-1v15c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v15",
   lesson: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5",
